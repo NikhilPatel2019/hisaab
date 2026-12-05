@@ -85,7 +85,8 @@ def upsert_instrument(session: Session, h: cas.CasHolding) -> Instrument:
         inst.symbol = h.symbol
     if inst.asset_class == "other" and h.asset_class != "other":
         inst.asset_class = h.asset_class
-    if inst.name == inst.isin and h.name != h.isin:
+    # A broker names a share by its ticker; a statement's full name is better.
+    if inst.name in (inst.isin, inst.symbol) and h.name not in (h.isin, h.symbol):
         inst.name = h.name[:200]
     return inst
 
@@ -110,6 +111,11 @@ def account_for(session: Session, acc: cas.CasAccount) -> Account:
         if found.archived:
             found.archived = False
         return found
+    from hisaab.invest.brokers.service import adopt_for_cas
+
+    adopted = adopt_for_cas(session, acc)
+    if adopted is not None:
+        return adopted
     a = Account(
         name=acc.name,
         kind="retirement" if acc.kind == "nps" else "investment",

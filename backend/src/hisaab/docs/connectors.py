@@ -459,20 +459,27 @@ def run_connector(
 
 
 class Runner:
-    """Runs connections, and other long jobs, one at a time in a background thread."""
+    """Runs long jobs (a sync, a price refresh…) one at a time in a background thread.
+
+    `postbox_job(ids, progress)` is what "Sync now" on the Postbox does: the app wires it to a
+    sync run limited to those connections, so it's recorded with every other run.
+    """
 
     def __init__(
         self,
         factory: sessionmaker[Session],
         vault: Vault,
         box: SecretBox | None,
-        after_sync: Callable[[], None] | None = None,
+        postbox_job: Callable[[list[int], Callable[[str], None]], object] | None = None,
     ) -> None:
         self.factory, self.vault, self.box = factory, vault, box
-        self.after_sync = after_sync  # e.g. read any new CAS that a sync brought in
+        self.postbox_job = postbox_job
         self._lock = threading.Lock()
         self.current: str | None = None
         self.started_at: datetime | None = None
+
+    def set_current(self, label: str) -> None:
+        self.current = label
 
     def start_job(self, label: str, fn: Callable[[], object], *, wait: bool = False) -> bool:
         """Run `fn` in the background unless something else is running."""
@@ -506,39 +513,21 @@ class Runner:
     def running(self) -> bool:
         return self._lock.locked()
 
-    def start(self, ids: list[int], *, wait: bool = False) -> bool:
-        if not self._lock.acquire(blocking=False):
+    def wait_idle(self, timeout: float = 30) -> bool:
+        """Block until no job is running (for tests and the CLI)."""
+        if not self._lock.acquire(timeout=timeout):
             return False
-        self.started_at = datetime.now(UTC)
-        thread = threading.Thread(target=self._run, args=(ids,), name="hisaab-ingest", daemon=True)
-        try:
-            thread.start()
-        except RuntimeError:
-            self._lock.release()
-            raise
-        if wait:
-            thread.join()
+        self._lock.release()
         return True
 
-    def _run(self, ids: list[int]) -> None:
-        try:
-            for cid in ids:
-                with self.factory() as s:
-                    conn = s.get(Connector, cid)
-                    self.current = conn.name if conn else None
-                if conn is None:
-                    continue
-                try:
+    def start(self, ids: list[int], *, wait: bool = False) -> bool:
+        """Fetch from these postbox connections (and read any CAS they bring)."""
+        job = self.postbox_job
+        if job is None:
+
+            def plain() -> None:
+                for cid in ids:
                     run_connector(self.factory, self.vault, self.box, cid)
-                except Exception:  # noqa: BLE001
-                    log.error("Connection %s failed", cid, exc_info=True)
-            if self.after_sync:
-                self.current = "Reading new statements"
-                try:
-                    self.after_sync()
-                except Exception:  # noqa: BLE001
-                    log.error("After-sync step failed", exc_info=True)
-        finally:
-            self.current = None
-            self.started_at = None
-            self._lock.release()
+
+            return self.start_job("Fetching statements", plain, wait=wait)
+        return self.start_job("Fetching statements", lambda: job(ids, self.set_current), wait=wait)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -51,8 +51,25 @@ class Settings(BaseSettings):
     # Read a CAS into holdings as soon as it lands in the postbox.
     auto_import_cas: bool = True
 
-    # Used for "today" (month boundaries, the dashboard).
+    # Used for "today" (month boundaries, the dashboard) and for the nightly sync's time.
     timezone: str = "Asia/Kolkata"
+
+    # The nightly sync: statements, CAS, brokers, prices, revalue. Runs inside the server.
+    sync_enabled: bool = True
+    sync_time: str = "02:30"
+    # Seconds to wait after start before catching up on a missed run.
+    sync_startup_delay: int = 120
+    # The address you open hisaab at, e.g. https://money.example.com. Used for the Kite
+    # redirect URL; when unset it's worked out from the request.
+    public_url: str | None = None
+
+    @field_validator("sync_time")
+    @classmethod
+    def _hhmm(cls, v: str) -> str:
+        from hisaab.sync.scheduler import parse_hhmm
+
+        t = parse_hhmm(v)
+        return f"{t.hour:02d}:{t.minute:02d}"
 
     # Built frontend. When set and present, the API also serves the web app.
     static_dir: str | None = None

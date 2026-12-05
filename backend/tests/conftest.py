@@ -17,6 +17,7 @@ from hisaab.main import create_app
 from hisaab.migrate import downgrade, upgrade
 from hisaab.models import (
     AppMeta,
+    BrokerConnection,
     CasImport,
     Connector,
     DocRule,
@@ -25,8 +26,10 @@ from hisaab.models import (
     Holding,
     Instrument,
     InvestmentTxn,
+    Lock,
     Price,
     Secret,
+    SyncRun,
 )
 from hisaab.secretstore import new_key
 from hisaab.security import hash_password
@@ -62,11 +65,15 @@ def settings(db_url: str, password_hash: str, tmp_path: Path) -> Settings:
         secret_key=new_key(),
         vault_dir=str(tmp_path / "vault"),
         auto_import_cas=False,  # tests that want it switch it on
+        sync_enabled=False,  # scheduler tests drive it themselves
     )
 
 
 def wipe_all(s: Session) -> None:
     for model in (
+        SyncRun,
+        Lock,
+        BrokerConnection,
         CasImport,
         Holding,
         InvestmentTxn,
@@ -78,10 +85,27 @@ def wipe_all(s: Session) -> None:
         DocRule,
     ):
         s.execute(delete(model))
-    s.execute(delete(AppMeta).where(AppMeta.name.like("unlock.%") | AppMeta.name.like("invest.%")))
+    s.execute(
+        delete(AppMeta).where(
+            AppMeta.name.like("unlock.%")
+            | AppMeta.name.like("invest.%")
+            | AppMeta.name.like("sync.%")
+        )
+    )
     s.execute(delete(Secret))
     wipe_ledger(s)
     s.commit()
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never touch the real internet: fakes are passed in explicitly."""
+    import requests
+
+    def refuse(*_a: object, **_k: object) -> None:
+        raise AssertionError("a test tried to reach the internet")
+
+    monkeypatch.setattr(requests.Session, "request", refuse)
 
 
 @pytest.fixture

@@ -372,6 +372,93 @@ def cmd_prices(args: argparse.Namespace) -> int:
     return 1 if res.errors else 0
 
 
+EXIT_BUSY = 75  # EX_TEMPFAIL: another sync holds the lease; try again later
+
+
+def cmd_sync(args: argparse.Namespace) -> int:
+    from hisaab.models import BrokerConnection
+    from hisaab.sync import orchestrator
+
+    settings = get_settings()
+    factory, vault, box = _invest_env()
+    if args.status:
+        with factory() as s:
+            last = orchestrator.last_run(s)
+            if last is None:
+                print("No sync has run yet.")
+            else:
+                print(f"Last run #{last.id} ({last.trigger}): {last.status}. {last.summary or ''}")
+                for step in json.loads(last.steps or "[]"):
+                    print(f"  {step['status']:9} {step['step']:8} {step['text']}")
+            for c in s.query(BrokerConnection).order_by(BrokerConnection.id):
+                if c.needs:
+                    print(f"! {c.name}: needs {c.needs}")
+        if settings.sync_enabled:
+            from datetime import UTC, datetime
+
+            from hisaab.sync.scheduler import Scheduler
+
+            nxt = Scheduler(
+                settings.sync_time, settings.timezone, lambda _k: False, lambda: None
+            ).next_run(datetime.now(UTC))
+            print(f"Next run by the server: {nxt.isoformat(timespec='minutes')}")
+        else:
+            print("The server's nightly sync is off (HISAAB_SYNC_ENABLED=false).")
+        return 0
+
+    steps = list(orchestrator.STEPS)
+    if args.only:
+        steps = [x.strip() for x in args.only.split(",") if x.strip()]
+    if args.skip:
+        skip = {x.strip() for x in args.skip.split(",")}
+        steps = [x for x in steps if x not in skip]
+    unknown = [x for x in steps if x not in orchestrator.STEPS]
+    if unknown:
+        print(
+            f"✗ Unknown step {unknown[0]}. Steps: {', '.join(orchestrator.STEPS)}", file=sys.stderr
+        )
+        return 2
+    broker_ids = None
+    if args.broker:
+        with factory() as s:
+            found = [c.id for c in s.query(BrokerConnection) if args.broker in (str(c.id), c.name)]
+        if not found:
+            print(f"✗ No broker connection called {args.broker}.", file=sys.stderr)
+            return 2
+        broker_ids = found
+    ctx = orchestrator.SyncContext(
+        factory=factory,
+        vault=vault,
+        box=box,
+        timezone=settings.timezone,
+        auto_import_cas=settings.auto_import_cas,
+    )
+    deadline = time.monotonic() + max(0, args.wait_lock)
+    while True:
+        res = orchestrator.run(
+            ctx,
+            trigger="cli",
+            steps=steps,
+            broker_ids=broker_ids,
+            progress=lambda label: print(f"… {label}", file=sys.stderr),
+        )
+        if res.status != "skipped" or time.monotonic() >= deadline:
+            break
+        time.sleep(10)
+    if res.status == "skipped":
+        print(f"✗ {res.summary} Try again later.", file=sys.stderr)
+        return EXIT_BUSY
+    marks = {"ok": "✓", "warn": "!", "error": "✗", "skipped": "·", "needs_you": "?"}
+    for r in res.steps:
+        print(f"{marks.get(r.status, ' ')} {r.step:8} {r.text}")
+    print(res.summary)
+    if res.status in ("failed", "partial"):
+        return 1
+    if args.strict and any(r.status == "needs_you" for r in res.steps):
+        return 1
+    return 0
+
+
 def cmd_cas_compat(args: argparse.Namespace) -> int:
     """Does casparser read an unlocked copy exactly like the locked original?
 
@@ -472,6 +559,19 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--backfill", action="store_true", help="also fill in month-end history")
     pr.add_argument("--months", type=int, default=24)
     pr.set_defaults(func=cmd_prices)
+
+    sy = sub.add_parser(
+        "sync", help="run the nightly sync now: statements, CAS, brokers, prices, revalue"
+    )
+    sy.add_argument("--only", help="comma-separated steps: postbox,cas,brokers,prices,revalue")
+    sy.add_argument("--skip", help="comma-separated steps to leave out")
+    sy.add_argument("--broker", help="only this broker connection (id or name)")
+    sy.add_argument(
+        "--wait-lock", type=float, default=0, help="seconds to wait if another sync is running"
+    )
+    sy.add_argument("--strict", action="store_true", help="exit 1 if anything needs you")
+    sy.add_argument("--status", action="store_true", help="show the last run and the next one")
+    sy.set_defaults(func=cmd_sync)
 
     cc = sub.add_parser(
         "cas-compat", help="check casparser reads an unlocked copy exactly like the original"

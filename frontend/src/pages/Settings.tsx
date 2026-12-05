@@ -5,6 +5,7 @@ import { client, ok } from "../api/client";
 import { Chip, ErrorBox, PageHead } from "../components/ui";
 import { useAsync } from "../hooks";
 import { Connections, StatementPasswords } from "./SettingsPostbox";
+import { Brokers, kiteReturnMessage, SyncCard } from "./SettingsSync";
 
 export function Settings({ onLogout }: { onLogout: () => void }) {
   const me = useAsync(() => api.me(), []);
@@ -13,6 +14,11 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const demoCount = (accounts.data ?? []).filter((a) => a.is_demo).length;
   const empty = accounts.data?.length === 0;
+  // Coming back from Zerodha's login page: say how it went, then tidy the address bar.
+  const [kiteMsg] = useState(() => kiteReturnMessage(new URLSearchParams(window.location.search)));
+  useEffect(() => {
+    if (kiteMsg) history.replaceState(null, "", "/settings#brokers");
+  }, [kiteMsg]);
 
   // Links like /settings#connections land on that section.
   useEffect(() => {
@@ -47,6 +53,8 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
       )}
       {err && <ErrorBox message={err} />}
       <div className="grid">
+        <SyncCard />
+        <Brokers initialMsg={kiteMsg} />
         <Connections />
         <StatementPasswords />
 

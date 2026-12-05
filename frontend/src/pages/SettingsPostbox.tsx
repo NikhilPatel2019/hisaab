@@ -198,8 +198,8 @@ export function Connections() {
         </button>
       </div>
       <p className="body" style={{ margin: 0 }}>
-        Where statements come from. Each sync only fetches what’s new, and keeps every original in the postbox. Run{" "}
-        <code>hisaab ingest</code> from a nightly cron job to sync while you sleep.
+        Where statements come from. Each sync only fetches what’s new, and keeps every original in the postbox. The
+        nightly sync checks them all while you sleep.
       </p>
       {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
       {list.data?.length === 0 && <span className="sub">No connections yet.</span>}

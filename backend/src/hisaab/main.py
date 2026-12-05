@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -23,11 +25,13 @@ from hisaab.db import make_engine, make_sessionmaker
 from hisaab.docs.api import router as docs_router
 from hisaab.docs.connectors import Runner
 from hisaab.docs.vault import Vault
-from hisaab.invest import jobs as invest_jobs
 from hisaab.invest.api import router as invest_router
 from hisaab.ledger.api import router as ledger_router
 from hisaab.secretstore import SecretBox
 from hisaab.security import LoginLimiter
+from hisaab.sync import orchestrator
+from hisaab.sync.api import brokers_public, brokers_router, sync_router
+from hisaab.sync.scheduler import Scheduler
 
 log = logging.getLogger("hisaab")
 
@@ -69,6 +73,23 @@ class GuardMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class RedactQuery(logging.Filter):
+    """Keep one-time login tokens (the Kite callback's request_token) out of the access log."""
+
+    _pattern = re.compile(r"(/api/brokers/kite/callback)\?\S*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and record.args:
+            record.args = tuple(
+                self._pattern.sub(r"\1?…", a) if isinstance(a, str) else a for a in record.args
+            )
+        return True
+
+
+_redact = RedactQuery()
+logging.getLogger("uvicorn.access").addFilter(_redact)
+
+
 class SPAStaticFiles(StaticFiles):
     """Serve the built web app; unknown paths fall back to index.html for client routing."""
 
@@ -83,12 +104,34 @@ class SPAStaticFiles(StaticFiles):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        orchestrator.close_interrupted(app.state.sessionmaker)
+        scheduler: Scheduler | None = None
+        if settings.sync_enabled:
+            scheduler = Scheduler(
+                settings.sync_time,
+                settings.timezone,
+                trigger=start_sync,
+                last_run=last_full_run,
+                startup_delay=settings.sync_startup_delay,
+            )
+            scheduler.start()
+        app.state.scheduler = scheduler
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.stop()
+
     app = FastAPI(
         title="hisaab",
         version=__version__,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
 
     engine = make_engine(settings.database_url)
@@ -101,18 +144,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.secret_key) if settings.secret_key else None
     app.state.vault = Vault(settings.vault_dir)
     app.state.price_http = None  # tests swap in a fake; None means the real internet
+    app.state.broker_http = None  # likewise for brokers
+    app.state.scheduler = None
 
-    def after_sync() -> None:
-        # A sync may have brought in a CAS: read it, so holdings are up to date.
-        on = datetime.now(ZoneInfo(settings.timezone)).date()
-        invest_jobs.import_cas(app.state.sessionmaker, app.state.vault, app.state.secret_box, on)
+    def make_ctx() -> orchestrator.SyncContext:
+        return orchestrator.SyncContext(
+            factory=app.state.sessionmaker,
+            vault=app.state.vault,
+            box=app.state.secret_box,
+            timezone=settings.timezone,
+            auto_import_cas=settings.auto_import_cas,
+            price_http=app.state.price_http,
+            broker_http=app.state.broker_http,
+        )
+
+    def postbox_job(ids: list[int], progress: Callable[[str], None]) -> object:
+        # "Sync now" on the Postbox: those connections, then any CAS they brought in.
+        return orchestrator.run(
+            make_ctx(),
+            trigger="postbox",
+            steps=("postbox", "cas"),
+            connector_ids=ids,
+            progress=progress,
+        )
 
     app.state.runner = Runner(
-        app.state.sessionmaker,
-        app.state.vault,
-        app.state.secret_box,
-        after_sync=after_sync if settings.auto_import_cas else None,
+        app.state.sessionmaker, app.state.vault, app.state.secret_box, postbox_job=postbox_job
     )
+    app.state.make_sync_ctx = make_ctx
+
+    def start_sync(kind: str) -> bool:
+        runner: Runner = app.state.runner
+        return runner.start_job(
+            "Nightly sync",
+            lambda: orchestrator.run(make_ctx(), trigger=kind, progress=runner.set_current),
+        )
+
+    def last_full_run() -> datetime | None:
+        with app.state.sessionmaker() as s:
+            return orchestrator.started_at(orchestrator.last_run(s, full_only=True))
 
     session_secret = settings.session_secret
     if not session_secret:
@@ -134,6 +204,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ledger_router)
     app.include_router(docs_router)
     app.include_router(invest_router)
+    app.include_router(sync_router)
+    app.include_router(brokers_router)
+    app.include_router(brokers_public)
 
     if settings.static_dir and Path(settings.static_dir, "index.html").is_file():
         app.mount("/", SPAStaticFiles(directory=settings.static_dir, html=True), name="web")
