@@ -65,6 +65,7 @@ def _parse_expiry(value: Any, now: datetime) -> datetime:
 
 class GrowwClient:
     kind = "groww"
+    reports_mf = False  # does holdings() cover funds held in the demat?
     label = "Groww"
 
     def __init__(

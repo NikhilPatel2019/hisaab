@@ -70,9 +70,9 @@ def identity_of(kind: str, client_id: str) -> str:
 
 
 def instrument_kind(isin: str, default: str = "equity") -> str:
-    if isin.startswith("INF"):
-        return "mf"
-    if isin.startswith("IN00"):  # government securities and sovereign gold bonds
+    """For an exchange-traded holding. ETFs have fund-style INF… ISINs but trade like shares,
+    so they stay "equity" (priced from the bhavcopy); only government bonds and SGBs differ."""
+    if isin.startswith("IN00"):
         return "bond"
     return default
 

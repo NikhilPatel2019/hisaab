@@ -394,50 +394,150 @@ def test_a_later_cas_adopts_the_broker_account(logged_in: TestClient) -> None:
         assert today > date(2026, 11, 30)
 
 
-def test_coin_funds_already_in_your_folios_are_not_added_twice(logged_in: TestClient) -> None:
+def _folio_fund(session: Any, units: str = "100") -> None:
+    """A CAMS/KFintech CAS showing the same fund held in a folio (not in the demat)."""
+    res = cas.CasResult(
+        file_type="CAMS",
+        cas_type="DETAILED",
+        period_start=None,
+        period_end=date(2026, 11, 30),
+        accounts=[
+            cas.CasAccount(
+                key="mf:demo",
+                kind="mf",
+                name="Mutual funds",
+                institution="CAMS / KFintech",
+                mask=None,
+                value=Decimal(units) * 50,
+                holdings=[
+                    cas.CasHolding(
+                        isin=FUND,
+                        name="DEMO FLEXI CAP FUND",
+                        kind="mf",
+                        asset_class="equity",
+                        units=Decimal(units),
+                        price=Decimal(50),
+                        value=Decimal(units) * 50,
+                        folio="999:abcdef",
+                    )
+                ],
+            )
+        ],
+        warnings=[],
+    )
+    importer.apply(session, res, None)
+    session.commit()
+
+
+def test_coin_funds_are_demat_units_even_when_a_folio_holds_the_same_fund(
+    logged_in: TestClient,
+) -> None:
+    """Coin keeps funds in the demat; CAMS/KFintech only show folio units. Same ISIN, two
+    lots: both count."""
     c = logged_in
     factory = c.app.state.sessionmaker  # type: ignore[attr-defined]
     with factory() as s:
-        res = cas.CasResult(
-            file_type="CAMS",
-            cas_type="DETAILED",
-            period_start=None,
-            period_end=date(2026, 11, 30),
-            accounts=[
-                cas.CasAccount(
-                    key="mf:demo",
-                    kind="mf",
-                    name="Mutual funds",
-                    institution="CAMS / KFintech",
-                    mask=None,
-                    value=Decimal(5000),
-                    holdings=[
-                        cas.CasHolding(
-                            isin=FUND,
-                            name="DEMO FLEXI CAP FUND",
-                            kind="mf",
-                            asset_class="equity",
-                            units=Decimal(100),
-                            price=Decimal(50),
-                            value=Decimal(5000),
-                            folio="999:abcdef",
-                        )
-                    ],
-                )
-            ],
-            warnings=[],
-        )
-        importer.apply(s, res, None)
-        s.commit()
+        _folio_fund(s)
     http = FakeBrokerHttp(kite_routes())
     b = add_kite(c, http)
     kite_login(c, b["id"])
     got = c.get("/api/brokers").json()[0]
-    assert "1 funds already in your MF folios" in got["last_summary"]
+    assert got["last_summary"] == "3 holdings"
     with factory() as s:
         fund = s.scalar(select(Instrument).where(Instrument.isin == FUND))
         rows = s.scalars(select(Holding).where(Holding.instrument_id == fund.id)).all()
-        assert {r.source for r in rows} == {"cas"}
+        assert {(r.source, r.units_e6) for r in rows} == {
+            ("cas", 100_000_000),
+            ("broker", 100_123_000),
+        }
+
+
+def zerodha_cas_with_coin(session: Any, on: date) -> Account:
+    acc = zerodha_cas_account(session, on)
+    result = cas.CasResult(
+        file_type="CDSL",
+        cas_type=None,
+        period_start=on.replace(day=1),
+        period_end=on,
+        accounts=[
+            cas.CasAccount(
+                key="demat:zerodha-demo",
+                kind="demat",
+                name=acc.name,
+                institution=acc.institution,
+                mask="5678",
+                value=Decimal("16200"),
+                holdings=[
+                    cas.CasHolding(
+                        isin=INFY,
+                        name="INFOSYS LIMITED",
+                        kind="equity",
+                        asset_class="equity",
+                        units=Decimal(8),
+                        price=Decimal(1400),
+                        value=Decimal(11200),
+                    ),
+                    cas.CasHolding(
+                        isin=FUND,
+                        name="DEMO FLEXI CAP FUND",
+                        kind="mf",
+                        asset_class="equity",
+                        units=Decimal(100),
+                        price=Decimal(50),
+                        value=Decimal(5000),
+                    ),
+                ],
+            )
+        ],
+        warnings=[],
+    )
+    importer.apply(session, result, None)
+    session.commit()
+    return acc
+
+
+def test_funds_the_broker_does_not_report_are_carried_forward(logged_in: TestClient) -> None:
+    """With Coin funds turned off, the demat's funds from the CAS stay instead of vanishing."""
+    c = logged_in
+    factory = c.app.state.sessionmaker  # type: ignore[attr-defined]
+    with factory() as s:
+        acc_id = zerodha_cas_with_coin(s, date(2026, 11, 30)).id
+    http = FakeBrokerHttp(kite_routes())
+    b = add_kite(c, http, include_mf=False)
+    kite_login(c, b["id"])
+    assert "https://api.kite.trade/mf/holdings" not in http.urls()
+    got = c.get("/api/brokers").json()[0]
+    assert got["last_summary"] == "2 holdings · 1 funds kept from the last statement"
+    with factory() as s:
+        today = max(s.scalars(select(Holding.as_of).where(Holding.account_id == acc_id)))
+        rows = s.scalars(
+            select(Holding).where(Holding.account_id == acc_id, Holding.as_of == today)
+        ).all()
+        fund = s.scalar(select(Instrument).where(Instrument.isin == FUND))
+        kept = next(r for r in rows if r.instrument_id == fund.id)
+        assert kept.units_e6 == 100_000_000 and kept.source == "broker"
+
+
+def test_etfs_from_the_exchange_are_priced_like_shares() -> None:
+    from hisaab.invest.brokers.base import Session as BS
+
+    http = FakeBrokerHttp(kite_routes())
+    http.routes[("GET", "https://api.kite.trade/portfolio/holdings")] = (
+        200,
+        {
+            "status": "success",
+            "data": [
+                {
+                    "tradingsymbol": "DEMOBEES",
+                    "isin": "INF000X01011",
+                    "quantity": 4,
+                    "close_price": 250,
+                }
+            ],
+        },
+    )
+    c = KiteClient(read_only(http, "Kite"), "apikey123", BS(KITE_TOKEN, "2099-01-01"))
+    assert [h.kind for h in c.holdings(include_mf=False)] == ["equity"]
 
 
 def test_groww_runs_unattended_and_keeps_its_token(logged_in: TestClient) -> None:

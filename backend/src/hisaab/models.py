@@ -26,6 +26,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -464,6 +465,9 @@ class SyncRun(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     owner: Mapped[str] = mapped_column(String(64))
+    # Every step, for every connection: what counts as "tonight's sync". A Fetch now for one
+    # broker, or `hisaab sync --only prices`, is a partial run.
+    full: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # JSON list of {"step", "status", "text", "secs"}.
     steps: Mapped[str] = mapped_column(Text, default="[]")
     summary: Mapped[str | None] = mapped_column(String(300), nullable=True)

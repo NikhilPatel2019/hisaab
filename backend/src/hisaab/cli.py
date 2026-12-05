@@ -433,18 +433,19 @@ def cmd_sync(args: argparse.Namespace) -> int:
         timezone=settings.timezone,
         auto_import_cas=settings.auto_import_cas,
     )
+    # Wait for another sync to finish without recording a "skipped" run every few seconds.
+    from hisaab.sync import lease
+
     deadline = time.monotonic() + max(0, args.wait_lock)
-    while True:
-        res = orchestrator.run(
-            ctx,
-            trigger="cli",
-            steps=steps,
-            broker_ids=broker_ids,
-            progress=lambda label: print(f"… {label}", file=sys.stderr),
-        )
-        if res.status != "skipped" or time.monotonic() >= deadline:
-            break
-        time.sleep(10)
+    while lease.holder(factory, lease.SYNC) is not None and time.monotonic() < deadline:
+        time.sleep(min(10.0, max(0.1, deadline - time.monotonic())))
+    res = orchestrator.run(
+        ctx,
+        trigger="cli",
+        steps=steps,
+        broker_ids=broker_ids,
+        progress=lambda label: print(f"… {label}", file=sys.stderr),
+    )
     if res.status == "skipped":
         print(f"✗ {res.summary} Try again later.", file=sys.stderr)
         return EXIT_BUSY
