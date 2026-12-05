@@ -110,6 +110,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brokers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Brokers */
+        get: operations["list_brokers_api_brokers_get"];
+        put?: never;
+        /** Create Broker */
+        post: operations["create_broker_api_brokers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brokers/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Broker Kinds */
+        get: operations["broker_kinds_api_brokers_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brokers/{broker_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Broker
+         * @description Forget the connection and its keys. The account and its history stay.
+         */
+        delete: operations["delete_broker_api_brokers__broker_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Broker */
+        patch: operations["patch_broker_api_brokers__broker_id__patch"];
+        trace?: never;
+    };
+    "/api/brokers/{broker_id}/kite/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kite Login
+         * @description Start Zerodha's login. Your browser goes to Kite and comes back to the callback.
+         */
+        post: operations["kite_login_api_brokers__broker_id__kite_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brokers/{broker_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Broker */
+        post: operations["run_broker_api_brokers__broker_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -705,6 +798,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync Status */
+        get: operations["sync_status_api_sync_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Run
+         * @description Run the whole sync now, the same as tonight's.
+         */
+        post: operations["sync_run_api_sync_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync Runs */
+        get: operations["sync_runs_api_sync_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions": {
         parameters: {
             query?: never;
@@ -845,6 +992,107 @@ export interface components {
              * @description PDF statements
              */
             files: string[];
+        };
+        /** BrokerIn */
+        BrokerIn: {
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "kite" | "groww";
+            /** Name */
+            name: string;
+            /**
+             * Secrets
+             * @description api_secret (Kite); api_key and totp_seed (Groww)
+             */
+            secrets?: {
+                [key: string]: string;
+            };
+        };
+        /** BrokerKindOut */
+        BrokerKindOut: {
+            /** Config Fields */
+            config_fields: string[];
+            /** Cost Note */
+            cost_note: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "kite" | "groww";
+            /** Label */
+            label: string;
+            /** Secrets */
+            secrets: string[];
+            /** Unattended */
+            unattended: boolean;
+        };
+        /** BrokerOut */
+        BrokerOut: {
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name: string | null;
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Enabled */
+            enabled: boolean;
+            /** Has */
+            has: {
+                [key: string]: boolean;
+            };
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "kite" | "groww";
+            /** Last Error */
+            last_error: string | null;
+            /** Last Ok At */
+            last_ok_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Summary */
+            last_summary: string | null;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs: ("login" | "secret" | "link" | "subscription") | null;
+            /** Redirect Url */
+            redirect_url: string | null;
+            /** Session Valid Until */
+            session_valid_until: string | null;
+        };
+        /** BrokerPatch */
+        BrokerPatch: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Secrets */
+            secrets?: {
+                [key: string]: string;
+            } | null;
         };
         /** CategoryIn */
         CategoryIn: {
@@ -1404,6 +1652,13 @@ export interface components {
             /** Uncategorised */
             uncategorised: number;
         };
+        /** KiteLogin */
+        KiteLogin: {
+            /** Login Url */
+            login_url: string;
+            /** Redirect Url */
+            redirect_url: string;
+        };
         /** LastRun */
         LastRun: {
             /**
@@ -1494,6 +1749,20 @@ export interface components {
             /** Spent Paise */
             spent_paise: number;
         };
+        /** NeedItem */
+        NeedItem: {
+            /** Broker Id */
+            broker_id?: number | null;
+            /** Href */
+            href: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "login" | "secret" | "link" | "subscription" | "failed_run";
+            /** Title */
+            title: string;
+        };
         /** PasswordBody */
         PasswordBody: {
             /** Label */
@@ -1536,6 +1805,8 @@ export interface components {
              * Format: date
              */
             as_of: string;
+            /** Brokers Synced At */
+            brokers_synced_at?: string | null;
             /** Cost Paise */
             cost_paise: number | null;
             /** Gain Paise */
@@ -1731,6 +2002,63 @@ export interface components {
             last_update: string | null;
             /** Name */
             name: string;
+        };
+        /** StepOut */
+        StepOut: {
+            /** Secs */
+            secs: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "error" | "skipped" | "needs_you";
+            /** Step */
+            step: string;
+            /** Text */
+            text: string;
+        };
+        /** SyncRunOut */
+        SyncRunOut: {
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "ok" | "partial" | "failed" | "skipped";
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+            /** Summary */
+            summary: string | null;
+            /** Trigger */
+            trigger: string;
+        };
+        /** SyncStatus */
+        SyncStatus: {
+            /** Current */
+            current: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Last Full Run At */
+            last_full_run_at: string | null;
+            last_run: components["schemas"]["SyncRunOut"] | null;
+            /** Needs You */
+            needs_you: components["schemas"]["NeedItem"][];
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Running */
+            running: boolean;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
         };
         /** TxnIn */
         TxnIn: {
@@ -2155,6 +2483,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionState"];
+                };
+            };
+        };
+    };
+    list_brokers_api_brokers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerOut"][];
+                };
+            };
+        };
+    };
+    create_broker_api_brokers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    broker_kinds_api_brokers_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerKindOut"][];
+                };
+            };
+        };
+    };
+    delete_broker_api_brokers__broker_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                broker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_broker_api_brokers__broker_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                broker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    kite_login_api_brokers__broker_id__kite_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                broker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KiteLogin"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_broker_api_brokers__broker_id__run_post: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                broker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3370,6 +3899,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_status_api_sync_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+        };
+    };
+    sync_run_api_sync_run_post: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_runs_api_sync_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunOut"][];
                 };
             };
             /** @description Validation Error */

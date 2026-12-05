@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { client, type HoldingRow, ok, type Portfolio } from "../api/client";
 import { Chip, Empty, ErrorBox, Loading, PageHead } from "../components/ui";
-import { money, shortDate } from "../format";
+import { money, shortDate, todayISO } from "../format";
 import { useAsync } from "../hooks";
 import { CLASS_COLORS, gainLabel, gainParts, holdingSource, pctLabel, unitsLabel } from "../invest";
 import { Link } from "../router";
@@ -50,7 +50,11 @@ export function Invest() {
   const d = p.data;
   const busy = running !== null || d.running;
 
-  const cap = [d.prices_as_of && `Prices ${shortDate(d.prices_as_of)}`, d.statement_date && `CAS ${shortDate(d.statement_date)}`]
+  const cap = [
+    d.prices_as_of && `Prices ${shortDate(d.prices_as_of)}`,
+    d.statement_date && `CAS ${shortDate(d.statement_date)}`,
+    d.brokers_synced_at && `Brokers ${shortDate(todayISO(new Date(d.brokers_synced_at)))}`,
+  ]
     .filter(Boolean)
     .join(" · ");
 

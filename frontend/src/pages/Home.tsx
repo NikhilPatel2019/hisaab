@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { client, type Dashboard, type DocStats, ok } from "../api/client";
+import { client, type Dashboard, type DocStats, type NeedItem, ok } from "../api/client";
 import { BarChart, LineChart } from "../components/Charts";
 import { Amount, Chip, Delta, Empty, ErrorBox, Loading, PageHead } from "../components/ui";
 import { compact, longDate, money, monthLabel, shortDate } from "../format";
@@ -16,6 +16,7 @@ export function Home() {
   const [range, setRange] = useState<6 | 12>(12);
   const dash = useAsync(() => ok(client.GET("/api/dashboard", { params: { query: { months: 12 } } })), []);
   const docs = useAsync(() => ok(client.GET("/api/documents/stats")), []);
+  const sync = useAsync(() => ok(client.GET("/api/sync")), []);
 
   if (dash.error) return <ErrorBox message={dash.error} onRetry={dash.reload} />;
   if (!dash.data) return <Loading />;
@@ -73,7 +74,7 @@ export function Home() {
           />
         </section>
 
-        <NeedsYou d={d} docs={docs.data} />
+        <NeedsYou d={d} docs={docs.data} sync={sync.data?.needs_you} />
 
         <div className="s12" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 20 }}>
           {d.groups.map((g) => (
@@ -186,8 +187,17 @@ export function Home() {
   );
 }
 
-function NeedsYou({ d, docs }: { d: Dashboard; docs?: DocStats }) {
+const SYNC_SUB: Record<NeedItem["kind"], string> = {
+  login: "Zerodha asks for a login once a day.",
+  secret: "Check the keys in Settings.",
+  link: "Pick which demat account it is, so nothing is counted twice.",
+  subscription: "Renew the broker’s API plan, or pause the connection.",
+  failed_run: "See what happened in Settings.",
+};
+
+function NeedsYou({ d, docs, sync }: { d: Dashboard; docs?: DocStats; sync?: NeedItem[] }) {
   const items: { href: string; title: string; sub: string; tone: "acc" | "warn" }[] = [];
+  for (const n of sync ?? []) items.push({ href: n.href, title: n.title, sub: SYNC_SUB[n.kind], tone: "warn" });
   const waiting = docs ? docs.needs_password + docs.needs_review : 0;
   if (docs && waiting > 0)
     items.push({

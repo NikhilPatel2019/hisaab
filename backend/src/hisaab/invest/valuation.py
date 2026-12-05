@@ -104,7 +104,14 @@ def positions(session: Session, on: date, account_id: int | None = None) -> list
             p = px.get(h.instrument_id)
             # On its own date a statement's price and value are the truth, to the paisa;
             # they hold until a newer price comes in.
-            if p is None or p.price_date <= h.as_of:
+            if h.source == "broker":
+                # A broker gives units; the value follows the latest price we have.
+                if p is None:
+                    price, pdate, src = h.price_e6, h.as_of, "broker"
+                else:
+                    price, pdate, src = p.price_e6, p.price_date, p.source
+                value = value_paise(h.units_e6, price)
+            elif p is None or p.price_date <= h.as_of:
                 price, pdate, src, value = h.price_e6, h.as_of, "cas", h.value_paise
             else:
                 price, pdate, src = p.price_e6, p.price_date, p.source

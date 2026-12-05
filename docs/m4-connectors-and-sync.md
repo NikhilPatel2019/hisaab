@@ -1,7 +1,7 @@
 # M4 — Broker connectors and the nightly sync
 
-Status: **proposed** (December 2026). This is the plan M4 is built from; once merged it describes what
-shipped.
+Status: **approved** 5 December 2026 (Zerodha + Groww, sync inside the server) and built in the M4 pull
+request. This describes what shipped.
 
 ## Goal
 
