@@ -49,6 +49,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("owner", sa.String(length=64), nullable=False),
+        sa.Column("full", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column("steps", sa.Text(), nullable=False),
         sa.Column("summary", sa.String(length=300), nullable=True),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_sync_runs")),

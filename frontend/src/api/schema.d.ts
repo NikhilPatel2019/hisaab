@@ -2021,6 +2021,8 @@ export interface components {
         SyncRunOut: {
             /** Finished At */
             finished_at: string | null;
+            /** Full */
+            full: boolean;
             /** Id */
             id: number;
             /**

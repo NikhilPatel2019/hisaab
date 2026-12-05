@@ -100,6 +100,7 @@ def _day(value: Any) -> date | None:
 
 class KiteClient:
     kind = "kite"
+    reports_mf = True  # does holdings() cover funds held in the demat?
     label = "Kite"
 
     def __init__(self, http: Http, api_key: str, session: Session) -> None:

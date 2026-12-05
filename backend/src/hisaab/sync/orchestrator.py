@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import socket
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -218,10 +219,12 @@ def run(
     broker_ids: list[int] | None = None,
     progress: Callable[[str], None] | None = None,
     owner: str | None = None,
+    heartbeat_every: float | None = None,
 ) -> RunResult:
     """Run the sync. Returns at once with status "skipped" if another sync holds the lease."""
     wanted = [s for s in STEPS if s in set(steps)]
     owner = owner or owner_id("cli" if trigger == "cli" else "server")
+    full = set(wanted) == set(STEPS) and connector_ids is None and broker_ids is None
     now = datetime.now(UTC)
     if not lease.acquire(ctx.factory, lease.SYNC, owner):
         with ctx.factory() as s:
@@ -231,24 +234,31 @@ def run(
                 started_at=now,
                 finished_at=now,
                 owner=owner,
+                full=full,
                 steps="[]",
                 summary="Another sync was already running.",
             )
             s.add(row)
             s.commit()
             return RunResult(row.id, "skipped", [], row.summary or "")
+    beat = Heartbeat(ctx.factory, owner, heartbeat_every)
     try:
         with ctx.factory() as s:
-            row = SyncRun(trigger=trigger, status="running", started_at=now, owner=owner)
+            row = SyncRun(trigger=trigger, status="running", started_at=now, owner=owner, full=full)
             row.steps = "[]"
             s.add(row)
             s.commit()
             run_id = row.id
+        beat.start()
         results: list[StepResult] = []
         for step in wanted:
+            # Between steps, make sure the lease is still ours: if a step outlived it and someone
+            # else took over, carrying on would mean two syncs writing at once.
+            if beat.lost or not lease.renew(ctx.factory, lease.SYNC, owner):
+                beat.lost = True
+                break
             if progress:
                 progress(STEP_LABELS[step])
-            lease.renew(ctx.factory, lease.SYNC, owner)
             t0 = time.monotonic()
             try:
                 if step == "postbox":
@@ -275,7 +285,12 @@ def run(
                     .values(steps=json.dumps([x.as_dict() for x in results]))
                 )
                 s.commit()
-        status, summary = _overall(results), _summary(results)
+        if beat.lost:
+            status = "failed"
+            summary = "Stopped early: another sync took over after this one ran too long."
+            log.warning("Sync %s lost its lease and stopped", run_id)
+        else:
+            status, summary = _overall(results), _summary(results)
         with ctx.factory() as s:
             s.execute(
                 update(SyncRun)
@@ -287,14 +302,58 @@ def run(
         log.info("Sync %s (%s): %s", run_id, trigger, summary)
         return RunResult(run_id, status, results, summary)
     finally:
+        beat.stop()
         lease.release(ctx.factory, lease.SYNC, owner)
 
 
+class Heartbeat:
+    """Renews the lease while a run is busy, so a long step (many mailboxes, a slow download)
+    doesn't outlive it. If a renewal fails, the run stops at the next step boundary."""
+
+    def __init__(
+        self, factory: sessionmaker[Session], owner: str, every: float | None = None
+    ) -> None:
+        self.factory, self.owner = factory, owner
+        self.every = every if every is not None else lease.TTL.total_seconds() / 3
+        self.lost = False
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self.every):
+            try:
+                ok = lease.renew(self.factory, lease.SYNC, self.owner)
+            except Exception:  # noqa: BLE001 - a database blip; the next beat tries again
+                log.warning("Couldn't renew the sync lease", exc_info=True)
+                continue
+            if not ok:
+                self.lost = True
+                return
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, name="hisaab-lease", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+
+
+KEEP_SKIPPED = 20
+
+
 def prune(s: Session, keep: int = KEEP_RUNS) -> None:
-    cutoff = s.scalar(select(SyncRun.id).order_by(SyncRun.id.desc()).offset(keep).limit(1))
-    if cutoff is not None:
-        s.execute(delete(SyncRun).where(SyncRun.id <= cutoff))
-        s.commit()
+    """Keep the newest `keep` real runs. "Skipped" rows (another sync was busy) are noise:
+    only the newest few are kept, and they never push real history out."""
+    for skipped, n in ((False, keep), (True, KEEP_SKIPPED)):
+        kind = SyncRun.status == "skipped" if skipped else SyncRun.status != "skipped"
+        cutoff = s.scalar(
+            select(SyncRun.id).where(kind).order_by(SyncRun.id.desc()).offset(n).limit(1)
+        )
+        if cutoff is not None:
+            s.execute(delete(SyncRun).where(kind, SyncRun.id <= cutoff))
+    s.commit()
 
 
 def close_interrupted(factory: sessionmaker[Session]) -> int:
@@ -312,15 +371,12 @@ def close_interrupted(factory: sessionmaker[Session]) -> int:
         return n
 
 
-FULL_RUNS = ("schedule", "catchup", "cli", "manual")
-
-
 def last_run(s: Session, *, full_only: bool = False) -> SyncRun | None:
-    """The latest run that did something. `full_only`: only whole-sync runs, the ones that
-    count as "tonight's sync" (not a Postbox fetch or a broker login)."""
+    """The latest run that did something. `full_only`: only whole-sync runs (every step, every
+    connection), the ones that count as "tonight's sync", whoever started them."""
     q = select(SyncRun).where(SyncRun.status != "skipped")
     if full_only:
-        q = q.where(SyncRun.trigger.in_(FULL_RUNS))
+        q = q.where(SyncRun.full.is_(True))
     return s.scalar(q.order_by(SyncRun.id.desc()).limit(1))
 
 

@@ -122,7 +122,10 @@ export function SyncCard() {
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 15, fontWeight: 600 }}>
                 {RUN_LABEL[last.status]} {when(last.started_at)}{" "}
-                <span className="sub">· started by {TRIGGER_LABEL[last.trigger] ?? last.trigger}</span>
+                <span className="sub">
+                  · started by {TRIGGER_LABEL[last.trigger] ?? last.trigger}
+                  {last.full ? "" : " · partial"}
+                </span>
               </span>
               {last.steps.map((st) => (
                 <div key={st.step} style={{ display: "grid", gridTemplateColumns: "96px minmax(0,1fr)", gap: 8, alignItems: "baseline" }}>
@@ -144,6 +147,7 @@ export function SyncCard() {
                 {runs.data.slice(1).map((r) => (
                   <span key={r.id} className="sub">
                     {when(r.started_at)} · {RUN_LABEL[r.status]} · {TRIGGER_LABEL[r.trigger] ?? r.trigger}
+                    {r.full ? "" : " (partial)"}
                     {r.summary ? ` · ${r.summary}` : ""}
                   </span>
                 ))}

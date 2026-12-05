@@ -60,6 +60,7 @@ class StepOut(BaseModel):
 class SyncRunOut(BaseModel):
     id: int
     trigger: str
+    full: bool  # every step for every connection: counts as tonight's sync
     status: Literal["running", "ok", "partial", "failed", "skipped"]
     started_at: datetime
     finished_at: datetime | None
@@ -94,6 +95,7 @@ def _run_out(r: SyncRun) -> SyncRunOut:
     return SyncRunOut(
         id=r.id,
         trigger=r.trigger,
+        full=bool(r.full),
         status=r.status,  # type: ignore[arg-type]
         started_at=as_utc(r.started_at),  # type: ignore[arg-type]
         finished_at=as_utc(r.finished_at),

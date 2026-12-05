@@ -45,8 +45,10 @@ plus tests.
 - Holdings for **today** on the broker's demat account (units from the broker), priced at the latest
   NSE/BSE close or AMFI NAV. If no market price exists yet, the broker's own last price is used and
   labelled "broker"; Groww gives no price, so its holdings wait for the price step.
-- Kite also returns **Coin mutual funds** (they sit in the demat). A fund that your CAMS/KFintech CAS
-  already shows in a folio is skipped so it isn't counted twice.
+- Kite also returns **Coin mutual funds**. They sit in the demat, so they belong to the demat account
+  (the CDSL/NSDL CAS lists them there too). CAMS/KFintech statements only show folio units, so the same
+  fund in a folio is a separate lot and both count. When a broker doesn't report funds (Groww's API has
+  none; Kite with funds turned off), the demat's funds from its previous day are carried forward.
 - **No double counting with your CAS.** Your monthly CDSL/NSDL CAS already makes a "Demat · ZERODHA…"
   account. The broker connection links to that same account, so a broker sync just adds a newer day to
   it. If exactly one demat account matches the broker's name, the link is made automatically;
@@ -93,7 +95,11 @@ the server was off or asleep at that time, it catches up a couple of minutes aft
 `HISAAB_SYNC_ENABLED=false` turns it off.
 
 **Only one at a time.** A lease row in the database stops the server and a `hisaab sync` from cron
-running together, even across machines sharing one Postgres or MySQL. "Sync now" on the Postbox goes
+running together, even across machines sharing one Postgres or MySQL. A heartbeat renews it during
+long steps; a run that loses it anyway stops at the next step. If the nightly run is turned away
+because another sync holds the lease, the server retries every 15 minutes (up to 12 times) until a
+whole run has happened. Only a whole run (every step, every connection) counts as the night's sync:
+a Fetch now for one broker or `hisaab sync --only prices` doesn't. "Sync now" on the Postbox goes
 through the same path.
 
 **What you see.**

@@ -165,13 +165,81 @@ def test_scheduler_catches_up_after_sleeping_through_it_and_retries_when_busy() 
     assert not s.tick(clock.now + timedelta(minutes=1))
 
 
-def test_scheduler_never_run_before_catches_up_once() -> None:
+def test_scheduler_retries_with_backoff_when_its_run_was_turned_away() -> None:
+    """The runner took the job, but another sync (cron, another machine) held the lease, so no
+    run was recorded. Try again later, not every minute, and not forever."""
+    from hisaab.sync.scheduler import MAX_TRIES, RETRY_EVERY
+
     clock = Clock(datetime(2026, 12, 6, 3, 15, tzinfo=UTC))
     s = Scheduler("02:30", "Asia/Kolkata", clock.trigger, lambda: None, clock=lambda: clock.now)
     assert s.tick(clock.now)
-    # The run was turned away by the lease (so no row counts); don't hammer it every minute.
-    assert not s.tick(clock.now + timedelta(minutes=1))
-    assert len(clock.runs) == 1
+    assert not s.tick(clock.now + timedelta(minutes=1))  # not every minute
+    assert s.tick(clock.now + RETRY_EVERY)  # but again after the backoff
+    t = clock.now + RETRY_EVERY
+    for _ in range(MAX_TRIES * 2):
+        t += RETRY_EVERY
+        s.tick(t)
+    assert len(clock.runs) == MAX_TRIES  # then it gives up until the next night
+
+
+def test_a_partial_run_does_not_count_as_tonights_sync(logged_in: TestClient) -> None:
+    c = logged_in
+    factory = c.app.state.sessionmaker  # type: ignore[attr-defined]
+    orchestrator.run(ctx_of(c), trigger="manual", steps=("brokers", "prices", "revalue"))
+    orchestrator.run(ctx_of(c), trigger="cli", steps=("revalue",))
+    orchestrator.run(ctx_of(c), trigger="manual", broker_ids=[], steps=orchestrator.STEPS)
+    with factory() as s:
+        assert orchestrator.last_run(s, full_only=True) is None
+        assert orchestrator.last_run(s) is not None
+    res = orchestrator.run(ctx_of(c), trigger="cli")
+    with factory() as s:
+        last = orchestrator.last_run(s, full_only=True)
+        assert last is not None and last.id == res.id
+    assert c.get("/api/sync/runs").json()[0]["full"] is True
+
+
+def test_a_run_that_loses_its_lease_stops_at_the_next_step(
+    logged_in: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c = logged_in
+    factory = c.app.state.sessionmaker  # type: ignore[attr-defined]
+    ran: list[str] = []
+
+    def slow_cas(ctx: orchestrator.SyncContext) -> orchestrator.StepResult:
+        # This step ran past the lease; a cron sync took it over meanwhile.
+        ran.append("cas")
+        with factory() as s:
+            from hisaab.models import Lock
+
+            row = s.get(Lock, lease.SYNC)
+            row.owner = "cli:other"
+            s.commit()
+        return orchestrator.StepResult("cas", "ok", "done")
+
+    monkeypatch.setattr(orchestrator, "_cas", slow_cas)
+    res = orchestrator.run(ctx_of(c), trigger="schedule")
+    assert ran == ["cas"]
+    assert [r.step for r in res.steps] == ["postbox", "cas"]  # brokers, prices… never ran
+    assert res.status == "failed" and "another sync took over" in res.summary
+    # It didn't release the other holder's lease on the way out.
+    assert lease.holder(factory, lease.SYNC) == "cli:other"
+    lease.release(factory, lease.SYNC, "cli:other")
+
+
+def test_heartbeat_renews_and_notices_a_lost_lease(logged_in: TestClient) -> None:
+    import time
+
+    factory = logged_in.app.state.sessionmaker  # type: ignore[attr-defined]
+    assert lease.acquire(factory, lease.SYNC, "server:me", ttl=timedelta(seconds=1))
+    beat = orchestrator.Heartbeat(factory, "server:me", every=0.05)
+    beat.start()
+    time.sleep(1.3)
+    assert lease.holder(factory, lease.SYNC) == "server:me"  # kept alive past its 1 s TTL
+    assert not beat.lost
+    lease.release(factory, lease.SYNC, "server:me")
+    time.sleep(0.2)
+    beat.stop()
+    assert beat.lost
 
 
 def test_scheduler_thread_starts_and_stops() -> None:
@@ -241,6 +309,13 @@ def test_cli_sync_runs_and_reports_and_waits_its_turn(
     assert lease.acquire(factory, lease.SYNC, "server:busy")
     assert cli.main(["sync"]) == cli.EXIT_BUSY
     assert "already running" in capsys.readouterr().err
+    # Waiting for the lease records no run per attempt: one "skipped" row at the end, at most.
+    with factory() as s:
+        before = len(s.scalars(select(SyncRun)).all())
+    assert cli.main(["sync", "--wait-lock", "0.5"]) == cli.EXIT_BUSY
+    with factory() as s:
+        assert len(s.scalars(select(SyncRun)).all()) == before + 1
+    capsys.readouterr()
     lease.release(factory, lease.SYNC, "server:busy")
 
     assert cli.main(["sync", "--status"]) == 0

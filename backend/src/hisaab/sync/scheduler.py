@@ -14,6 +14,11 @@ from zoneinfo import ZoneInfo
 
 log = logging.getLogger("hisaab.sync")
 
+# If a started run was turned away (another sync held the lease: cron, another machine), try
+# again this often, this many times, until a whole run has happened since the due time.
+RETRY_EVERY = timedelta(minutes=15)
+MAX_TRIES = 12
+
 
 def parse_hhmm(value: str) -> time:
     try:
@@ -44,6 +49,8 @@ class Scheduler:
         self._thread: threading.Thread | None = None
         self._first = True
         self._attempted: datetime | None = None  # the due time we last started a run for
+        self._tries = 0  # how many times we've started one for it
+        self._last_try: datetime | None = None
 
     def due_before(self, now: datetime) -> datetime:
         """The most recent scheduled time at or before `now`, in UTC."""
@@ -60,15 +67,23 @@ class Scheduler:
         """Start a run if one is due and none has run since. Returns True if one started."""
         due = self.due_before(now)
         last = self.last_run()
-        if (last is not None and last >= due) or self._attempted == due:
+        if last is not None and last >= due:
             self._first = False
+            return False
+        if self._attempted == due and (
+            self._tries >= MAX_TRIES
+            or (self._last_try is not None and now - self._last_try < RETRY_EVERY)
+        ):
             return False
         # Within a few minutes of the due time it's the regular run; later, a catch-up.
         kind = "schedule" if now - due < timedelta(minutes=10) and not self._first else "catchup"
         started = self.trigger(kind)
         if started:
             self._first = False
-            self._attempted = due
+            if self._attempted != due:
+                self._attempted, self._tries = due, 0
+            self._tries += 1
+            self._last_try = now
             log.info("Started the %s sync", kind)
         return started
 

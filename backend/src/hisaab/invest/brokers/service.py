@@ -223,30 +223,14 @@ def relink(session: Session, conn: BrokerConnection, account_id: int) -> Account
 @dataclass
 class BrokerResult:
     holdings: int = 0
-    skipped_mf: int = 0
+    carried_mf: int = 0
     warnings: list[str] = field(default_factory=list)
 
     def text(self) -> str:
         parts = [f"{self.holdings} holdings"]
-        if self.skipped_mf:
-            parts.append(f"{self.skipped_mf} funds already in your MF folios")
+        if self.carried_mf:
+            parts.append(f"{self.carried_mf} funds kept from the last statement")
         return " · ".join(parts)
-
-
-def _folio_isins(session: Session, on: date) -> set[str]:
-    """Funds your CAMS/KFintech CAS already shows, so Kite's Coin list doesn't add them again."""
-    isins: set[str] = set()
-    for acc in session.scalars(
-        select(Account).where(
-            Account.tracking == "holdings",
-            Account.archived.is_(False),
-            Account.external_key.like("mf:%"),
-        )
-    ):
-        ids = [h.instrument_id for h in latest_holdings(session, acc.id, on)]
-        if ids:
-            isins.update(session.scalars(select(Instrument.isin).where(Instrument.id.in_(ids))))
-    return isins
 
 
 def _previous_weekday(on: date) -> date:
@@ -257,21 +241,40 @@ def _previous_weekday(on: date) -> date:
 
 
 def apply_holdings(
-    session: Session, account: Account, items: list[BrokerHolding], today: date
+    session: Session,
+    account: Account,
+    items: list[BrokerHolding],
+    today: date,
+    *,
+    includes_mf: bool = True,
 ) -> BrokerResult:
-    """Replace the account's holdings for today with what the broker says."""
+    """Replace the account's holdings for today with what the broker says.
+
+    Funds held in the demat (Kite's Coin, say) belong to this account: the CDSL/NSDL CAS lists
+    them here too, and they're separate units from any CAMS/KFintech folios of the same fund.
+    When the broker's answer doesn't cover funds (Groww's API has none; Kite with funds turned
+    off), the account's funds from its previous day are carried forward rather than dropped.
+    """
     res = BrokerResult()
     if not items:
         # Could be a sold-out demat, could be a broker hiccup. Changing nothing is the safe
         # answer; the next CAS will show the truth.
         res.warnings.append("The broker listed no holdings, so nothing was changed.")
         return res
-    skip = _folio_isins(session, today)
+    carry: list[Holding] = []
+    if not includes_mf:
+        before = latest_holdings(session, account.id, today - timedelta(days=1))
+        kinds = {
+            i.id: i.kind
+            for i in session.scalars(
+                select(Instrument).where(Instrument.id.in_([h.instrument_id for h in before]))
+            )
+        }
+        carry = [h for h in before if kinds.get(h.instrument_id) == "mf"]
     session.execute(delete(Holding).where(Holding.account_id == account.id, Holding.as_of == today))
     merged: dict[int, Holding] = {}
     for b in items:
-        if b.kind == "mf" and b.isin in skip:
-            res.skipped_mf += 1
+        if b.kind == "mf" and not includes_mf:
             continue
         inst = upsert_instrument(
             session,
@@ -320,8 +323,25 @@ def apply_holdings(
             document_id=None,
             source="broker",
         )
+    for h in carry:
+        if h.instrument_id in merged:
+            continue
+        # Units as last known; the value follows the latest NAV, like the broker's own rows.
+        merged[h.instrument_id] = Holding(
+            account_id=account.id,
+            instrument_id=h.instrument_id,
+            folio=h.folio,
+            as_of=today,
+            units_e6=h.units_e6,
+            price_e6=h.price_e6,
+            value_paise=h.value_paise,
+            cost_paise=h.cost_paise,
+            document_id=h.document_id,
+            source="broker",
+        )
+        res.carried_mf += 1
     session.add_all(merged.values())
-    res.holdings = len(merged)
+    res.holdings = len(merged) - res.carried_mf
     return res
 
 
@@ -368,13 +388,15 @@ def sync_connection(
     failure: BrokerError | None = None
     try:
         client = build_client(session, box, conn, http)
-        items = client.holdings(include_mf=bool(config_of(conn).get("include_mf", True)))
+        want_mf = bool(config_of(conn).get("include_mf", True))
+        items = client.holdings(include_mf=want_mf)
+        includes_mf = want_mf and client.reports_mf
         if isinstance(client, GrowwClient) and client.new_session and client.session and box:
             save_session(session, box, conn, client.session)
         if conn.identity is None:
             conn.identity = identity_of(conn.kind, client.client_id())
         account = account_for(session, conn)
-        res = apply_holdings(session, account, items, today)
+        res = apply_holdings(session, account, items, today, includes_mf=includes_mf)
         res.warnings.extend(client.warnings)
     except BrokerError as exc:
         failure = exc
