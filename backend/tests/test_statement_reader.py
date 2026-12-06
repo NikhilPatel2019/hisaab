@@ -1,0 +1,278 @@
+"""M5: reading bank and card statement PDFs. Every statement here is made up in the test."""
+
+from __future__ import annotations
+
+import io
+import socket
+from dataclasses import replace
+from datetime import date
+
+import pytest
+
+from hisaab.statements import checkcmd, formats
+from hisaab.statements.check import check
+from hisaab.statements.engine import build
+from hisaab.statements.formats import generic
+from hisaab.statements.model import Statement, amount_of
+from hisaab.statements.words import ScanError, StatementError, read_pages
+
+from .statement_pdfs import (
+    BANK_FORMATS,
+    CARD_FORMATS,
+    Printed,
+    Spec,
+    Txn,
+    blank_scan,
+    inr,
+    november_bank,
+    november_card,
+    statement_pdf,
+)
+
+
+def read(fmt: str, spec: Spec, password: str = "") -> Statement:
+    data = statement_pdf(fmt, spec, password=password or None)
+    pages = read_pages(data, password, encrypted=bool(password))
+    return formats.read(pages, "card" if fmt in CARD_FORMATS else "bank", None)
+
+
+def spec_for(fmt: str) -> Spec:
+    return november_card() if fmt in CARD_FORMATS else november_bank()
+
+
+# --- every format, row for row ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fmt", BANK_FORMATS + CARD_FORMATS)
+def test_each_format_reads_every_row_and_adds_up(fmt: str) -> None:
+    spec = spec_for(fmt)
+    s = read(fmt, spec)
+    assert s.format == fmt and s.format != "generic"
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [(t.on, t.amount) for t in spec.txns]
+    # Long narrations wrap onto a second (or third) line and come back joined.
+    for t, r in zip(spec.txns, s.rows, strict=True):
+        assert r.description.endswith(t.desc), (t.desc, r.description)
+    assert s.mask == spec.mask
+    assert (s.period_start, s.period_end) == (spec.start, spec.end)
+    assert s.pages > 1  # the table breaks across pages mid-way
+    c = check(s)
+    assert c.ok and c.checked, c.message
+
+
+@pytest.mark.parametrize("fmt", BANK_FORMATS)
+def test_bank_balances_and_references(fmt: str) -> None:
+    spec = november_bank()
+    s = read(fmt, spec)
+    assert s.opening_paise in (None, spec.opening)
+    c = check(s)
+    assert (c.opening_paise, c.closing_paise) == (
+        spec.opening,
+        spec.opening + sum(t.amount for t in spec.txns),
+    )
+    # Two identical ₹20 teas on the same day are two rows, not one.
+    teas = [r for r in s.rows if "TEA STALL" in r.description]
+    assert len(teas) == 2 and teas[0].amount_paise == teas[1].amount_paise == -2000
+
+
+@pytest.mark.parametrize("fmt", CARD_FORMATS)
+def test_card_summary_due_date_and_foreign_spend(fmt: str) -> None:
+    spec = november_card()
+    s = read(fmt, spec)
+    owed = spec.opening - sum(t.amount for t in spec.txns)
+    assert s.total_due_paise == owed == 1_966_350
+    assert s.previous_balance_paise == spec.opening
+    assert (s.minimum_due_paise, s.due_date, s.credit_limit_paise) == (
+        150_000,
+        date(2026, 12, 2),
+        20_000_000,
+    )
+    usd = next(r for r in s.rows if "USD" in r.description)
+    assert usd.amount_paise == -101_050  # the rupee amount, not the dollars
+    refund = next(r for r in s.rows if r.description.startswith("REFUND"))
+    assert refund.amount_paise == 49_900  # "Cr" means money back onto the card
+
+
+def test_amounts_with_markers() -> None:
+    assert amount_of("1,23,456.78") == 12_345_678
+    assert amount_of("1,234.00 Dr") == -123_400
+    assert amount_of("1,234.00 Cr") == 123_400
+    assert amount_of("1,234.00CR") == 123_400
+    assert amount_of("-50.25") == -5_025
+    assert amount_of("nonsense") is None
+
+
+@pytest.mark.parametrize("fmt", ["hdfc-savings", "sbi-card"])
+def test_the_generic_reader_handles_a_layout_it_has_not_seen(fmt: str) -> None:
+    spec = spec_for(fmt)
+    kind = "card" if fmt in CARD_FORMATS else "bank"
+    pages = read_pages(statement_pdf(fmt, spec))
+    template = generic.template_for(pages.lines, kind)
+    assert template is not None
+    s = build(template, pages)
+    assert s.format == "generic"
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [(t.on, t.amount) for t in spec.txns]
+    assert check(s).ok
+
+
+# --- the paisa check -------------------------------------------------------------------------
+
+
+def _bank_with(alter: object) -> Spec:
+    return replace(november_bank(), alter=alter)
+
+
+def test_one_paisa_off_is_caught_and_names_the_row() -> None:
+    def off_by_one(rows: list[Printed]) -> list[Printed]:
+        rows[4] = replace(rows[4], amount=rows[4].amount - 1)
+        return rows
+
+    for fmt in BANK_FORMATS:
+        c = check(read(fmt, _bank_with(off_by_one)))
+        assert c.checked and not c.ok, fmt
+        assert c.row == 5 and "Row 5" in c.message and abs(c.diff_paise or 0) == 1, (fmt, c)
+
+
+def test_a_missing_row_is_caught() -> None:
+    def drop(rows: list[Printed]) -> list[Printed]:
+        return rows[:3] + rows[4:]
+
+    for fmt in BANK_FORMATS:
+        c = check(read(fmt, _bank_with(drop)))
+        assert c.checked and not c.ok, fmt
+
+
+def test_a_swapped_sign_is_caught() -> None:
+    def flip(rows: list[Printed]) -> list[Printed]:
+        rows[1] = replace(rows[1], amount=-rows[1].amount)
+        return rows
+
+    for fmt in BANK_FORMATS:
+        c = check(read(fmt, _bank_with(flip)))
+        assert c.checked and not c.ok and c.row == 2, (fmt, c)
+
+
+@pytest.mark.parametrize("fmt", CARD_FORMATS)
+def test_a_card_whose_rows_dont_reach_the_total_due(fmt: str) -> None:
+    one_paisa = replace(november_card(), alter_facts={"total": 1})
+    c = check(read(fmt, one_paisa))
+    assert c.checked and not c.ok and abs(c.diff_paise or 0) == 1
+
+    def drop(rows: list[Printed]) -> list[Printed]:
+        return rows[1:]
+
+    c = check(read(fmt, replace(november_card(), alter=drop)))
+    assert c.checked and not c.ok
+
+    def flip(rows: list[Printed]) -> list[Printed]:
+        rows[2] = replace(rows[2], amount=-rows[2].amount)
+        return rows
+
+    c = check(read(fmt, replace(november_card(), alter=flip)))
+    assert c.checked and not c.ok
+
+
+# --- what can't be read ----------------------------------------------------------------------
+
+
+def test_a_scan_is_told_apart() -> None:
+    with pytest.raises(ScanError):
+        read_pages(blank_scan())
+
+
+def test_not_a_statement_at_all() -> None:
+    from .pdfs import make_pdf
+
+    pages = read_pages(make_pdf(["A letter about nothing in particular", "Regards", "Someone"]))
+    with pytest.raises(StatementError):
+        formats.read(pages, "bank", None)
+
+
+def test_password_protected_statement() -> None:
+    spec = november_bank()
+    s = read("hdfc-savings", spec, password="Plum-Kite-77")
+    assert len(s.rows) == len(spec.txns) and check(s).ok
+    locked = statement_pdf("hdfc-savings", spec, password="Plum-Kite-77")
+    with pytest.raises(StatementError) as err:
+        read_pages(locked, "wrong-guess", encrypted=True)
+    assert "wrong-guess" not in str(err.value) and "Plum-Kite-77" not in str(err.value)
+
+
+def test_parsing_never_touches_the_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[object] = []
+
+    class NoSocket:
+        def __init__(self, *a: object, **k: object) -> None:
+            calls.append(a)
+            raise OSError("no network while reading statements")
+
+    monkeypatch.setattr(socket, "socket", NoSocket)
+    monkeypatch.setattr(socket, "create_connection", NoSocket)
+    for fmt in BANK_FORMATS + CARD_FORMATS:
+        s = read(fmt, spec_for(fmt))
+        assert check(s).ok
+        checkcmd.run(statement_pdf(fmt, spec_for(fmt)), "", io.StringIO(), layout=True)
+    assert calls == []
+
+
+# --- statement-check -------------------------------------------------------------------------
+
+
+def _secrets(spec: Spec) -> list[str]:
+    """Everything statement-check must never print: narrations, amounts, digits, dates."""
+    out = [spec.mask, inr(spec.opening), "2026"]
+    for t in spec.txns:
+        out += [w for w in t.desc.split() if len(w) >= 5]
+        out.append(inr(abs(t.amount)))
+        if t.ref:
+            out.append(t.ref)
+    return out
+
+
+@pytest.mark.parametrize("fmt", BANK_FORMATS + CARD_FORMATS)
+def test_statement_check_says_only_safe_things(fmt: str) -> None:
+    spec = spec_for(fmt)
+    out = io.StringIO()
+    code = checkcmd.run(statement_pdf(fmt, spec), "", out, layout=True)
+    text = out.getvalue()
+    assert code == checkcmd.EXIT_OK, text
+    assert f"Format     {fmt} v1" in text and "✓ Adds up to the paisa." in text
+    assert f"Rows       {len(spec.txns)}" in text
+    vocab = checkcmd._vocabulary()
+    leaked = [s for s in _secrets(spec) if s in text and s.upper() not in vocab]
+    assert leaked == [], leaked
+
+
+def test_statement_check_verdicts() -> None:
+    def off(rows: list[Printed]) -> list[Printed]:
+        rows[0] = replace(rows[0], amount=rows[0].amount + 1)
+        return rows
+
+    out = io.StringIO()
+    bad = statement_pdf("sbi-savings", _bank_with(off))
+    assert checkcmd.run(bad, "", out) == checkcmd.EXIT_DOESNT_ADD_UP
+    assert "✗ Row 1" in out.getvalue()
+
+    out = io.StringIO()
+    assert checkcmd.run(blank_scan(), "", out) == checkcmd.EXIT_UNREADABLE
+    assert "scan" in out.getvalue()
+
+    out = io.StringIO()
+    assert checkcmd.run(b"not a pdf", "", out) == checkcmd.EXIT_UNREADABLE
+
+    locked = statement_pdf("axis-card", november_card(), password="Owl-Moon-3")
+    assert checkcmd.needs_password(locked)
+    out = io.StringIO()
+    assert checkcmd.run(locked, "Owl-Moon-3", out, kind="card") == checkcmd.EXIT_OK
+    assert "Owl-Moon-3" not in out.getvalue()
+
+
+def test_a_single_row_statement_still_reads() -> None:
+    spec = Spec(
+        txns=[Txn(date(2026, 11, 3), "NEFT CR-SAMPLE PAYER", 100_000, "N1")],
+        start=date(2026, 11, 1),
+        end=date(2026, 11, 30),
+        opening=50_000,
+    )
+    for fmt in BANK_FORMATS:
+        s = read(fmt, spec)
+        assert [r.amount_paise for r in s.rows] == [100_000] and check(s).ok, fmt
