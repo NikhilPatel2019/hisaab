@@ -41,6 +41,26 @@ export interface paths {
         patch: operations["update_account_api_accounts__account_id__patch"];
         trace?: never;
     };
+    "/api/accounts/{account_id}/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account Dues
+         * @description A card's latest bill: total due, minimum due and the due date.
+         */
+        get: operations["account_dues_api_accounts__account_id__dues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{account_id}/snapshots": {
         parameters: {
             query?: never;
@@ -798,6 +818,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Statements */
+        get: operations["list_statements_api_statements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Statement
+         * @description Read one filed statement now, without waiting for the nightly sync.
+         */
+        post: operations["read_statement_api_statements_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/{statement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statement
+         * @description The statement read again from the original: its check, rows and what each one is.
+         */
+        get: operations["get_statement_api_statements__statement_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/{statement_id}/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Statement Account
+         * @description Say which account a statement is for (or create it). Next month's is filed the same way.
+         */
+        post: operations["set_statement_account_api_statements__statement_id__account_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/{statement_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Undo Statement */
+        delete: operations["undo_statement_api_statements__statement_id__import_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/{statement_id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Statement */
+        post: operations["post_statement_api_statements__statement_id__post_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/{statement_id}/reread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reread Statement */
+        post: operations["reread_statement_api_statements__statement_id__reread_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -892,6 +1040,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountBody */
+        AccountBody: {
+            /** Account Id */
+            account_id?: number | null;
+            create?: components["schemas"]["NewAccount"] | null;
+        };
         /** AccountIn */
         AccountIn: {
             /** Institution */
@@ -1126,6 +1280,29 @@ export interface components {
             name: string;
             /** Spent Paise */
             spent_paise: number;
+        };
+        /** CheckOut */
+        CheckOut: {
+            /** Checked */
+            checked: boolean;
+            /** Diff Paise */
+            diff_paise: number | null;
+            /** Message */
+            message: string;
+            /** Ok */
+            ok: boolean;
+            /** Row */
+            row: number | null;
+        };
+        /** Choice */
+        Choice: {
+            /** Row */
+            row: number;
+            /**
+             * Txn Id
+             * @description The ledger row it is; leave out to add it as a new row.
+             */
+            txn_id?: number | null;
         };
         /** ConnectorIn */
         ConnectorIn: {
@@ -1488,6 +1665,23 @@ export interface components {
             /** Status */
             status?: ("filed" | "ignored" | "needs_review") | null;
         };
+        /** Dues */
+        Dues: {
+            /** Account Id */
+            account_id: number;
+            /** Credit Limit Paise */
+            credit_limit_paise: number | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Minimum Due Paise */
+            minimum_due_paise: number | null;
+            /** Period End */
+            period_end: string | null;
+            /** Statement Id */
+            statement_id: number | null;
+            /** Total Due Paise */
+            total_due_paise: number | null;
+        };
         /** FactsBody */
         FactsBody: {
             /**
@@ -1613,6 +1807,11 @@ export interface components {
             filename: string;
             /** Id */
             id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "csv" | "statement";
             /** Rows Added */
             rows_added: number;
             /** Rows Duplicate */
@@ -1643,8 +1842,12 @@ export interface components {
             opening_balance_set_paise: number | null;
             /** Rows Added */
             rows_added: number;
+            /** Rows Ambiguous */
+            rows_ambiguous: number;
             /** Rows Duplicate */
             rows_duplicate: number;
+            /** Rows Matched */
+            rows_matched: number;
             /** Rows Skipped */
             rows_skipped: number;
             /** Same File As Import */
@@ -1673,6 +1876,20 @@ export interface components {
             errors: string[];
             /** Text */
             text: string;
+        };
+        /** LedgerRow */
+        LedgerRow: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
         };
         /** LoginBody */
         LoginBody: {
@@ -1759,9 +1976,18 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "login" | "secret" | "link" | "subscription" | "failed_run";
+            kind: "login" | "secret" | "link" | "subscription" | "failed_run" | "statement_mismatch" | "statement_needs_account" | "statement_ambiguous" | "statement_scan" | "statement_differs";
             /** Title */
             title: string;
+        };
+        /** NewAccount */
+        NewAccount: {
+            /** Institution */
+            institution?: string | null;
+            /** Kind */
+            kind?: ("bank" | "cash" | "wallet" | "deposit" | "investment" | "retirement" | "property" | "other_asset" | "credit_card" | "loan" | "other_liability") | null;
+            /** Name */
+            name: string;
         };
         /** PasswordBody */
         PasswordBody: {
@@ -1837,6 +2063,17 @@ export interface components {
             /** Xirr Pct */
             xirr_pct: number | null;
         };
+        /** PostBody */
+        PostBody: {
+            /** Choices */
+            choices?: components["schemas"]["Choice"][];
+            /**
+             * Force
+             * @description Post even though it doesn't add up.
+             * @default false
+             */
+            force: boolean;
+        };
         /** Preview */
         Preview: {
             /** Columns */
@@ -1848,10 +2085,20 @@ export interface components {
             /** Last Date */
             last_date: string | null;
             mapping: components["schemas"]["Mapping"];
+            /**
+             * Rows Ambiguous
+             * @description Might already be in the ledger; imported anyway, worth a look.
+             */
+            rows_ambiguous: number;
             /** Rows Duplicate */
             rows_duplicate: number;
             /** Rows Found */
             rows_found: number;
+            /**
+             * Rows Matched
+             * @description Already in the ledger with other wording (from a statement, say).
+             */
+            rows_matched: number;
             /** Rows New */
             rows_new: number;
             /** Rows Skipped */
@@ -1876,6 +2123,11 @@ export interface components {
              * Format: date
              */
             posted_on: string;
+        };
+        /** ReadBody */
+        ReadBody: {
+            /** Document Id */
+            document_id: number;
         };
         /** RecentTxn */
         RecentTxn: {
@@ -2002,6 +2254,201 @@ export interface components {
             last_update: string | null;
             /** Name */
             name: string;
+        };
+        /** StatementDetail */
+        StatementDetail: {
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name: string | null;
+            check: components["schemas"]["CheckOut"] | null;
+            /** Closing Paise */
+            closing_paise: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Credit Limit Paise */
+            credit_limit_paise: number | null;
+            /** Document Id */
+            document_id: number;
+            /** Due Date */
+            due_date: string | null;
+            /** Filename */
+            filename: string | null;
+            /** Format */
+            format: string | null;
+            /** Format Version */
+            format_version: number | null;
+            /** Id */
+            id: number;
+            /** Import Id */
+            import_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bank" | "card";
+            /**
+             * Ledger Balance Paise
+             * @description Posted: what the ledger says for that day now.
+             */
+            ledger_balance_paise: number | null;
+            /** Mask */
+            mask: string | null;
+            /** Message */
+            message: string | null;
+            /** Minimum Due Paise */
+            minimum_due_paise: number | null;
+            /** Opening Paise */
+            opening_paise: number | null;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /** Previous Balance Paise */
+            previous_balance_paise: number | null;
+            /** Read Error */
+            read_error: string | null;
+            /** Rows */
+            rows: components["schemas"]["StatementRowOut"][];
+            /** Rows Added */
+            rows_added: number;
+            /** Rows Ambiguous */
+            rows_ambiguous: number;
+            /** Rows Found */
+            rows_found: number;
+            /** Rows Matched */
+            rows_matched: number;
+            /**
+             * Statement Balance Paise
+             * @description Posted: the balance the statement gives for its last day (a card owed < 0).
+             */
+            statement_balance_paise: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "posted" | "waiting" | "mismatch" | "needs_account" | "ambiguous" | "scan" | "failed";
+            /** Total Due Paise */
+            total_due_paise: number | null;
+            /**
+             * Unmatched
+             * @description Ledger rows in the statement's period that it doesn't have. Never deleted.
+             */
+            unmatched: components["schemas"]["LedgerRow"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StatementOut */
+        StatementOut: {
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name: string | null;
+            /** Closing Paise */
+            closing_paise: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Credit Limit Paise */
+            credit_limit_paise: number | null;
+            /** Document Id */
+            document_id: number;
+            /** Due Date */
+            due_date: string | null;
+            /** Filename */
+            filename: string | null;
+            /** Format */
+            format: string | null;
+            /** Format Version */
+            format_version: number | null;
+            /** Id */
+            id: number;
+            /** Import Id */
+            import_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bank" | "card";
+            /**
+             * Ledger Balance Paise
+             * @description Posted: what the ledger says for that day now.
+             */
+            ledger_balance_paise: number | null;
+            /** Mask */
+            mask: string | null;
+            /** Message */
+            message: string | null;
+            /** Minimum Due Paise */
+            minimum_due_paise: number | null;
+            /** Opening Paise */
+            opening_paise: number | null;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /** Previous Balance Paise */
+            previous_balance_paise: number | null;
+            /** Rows Added */
+            rows_added: number;
+            /** Rows Ambiguous */
+            rows_ambiguous: number;
+            /** Rows Found */
+            rows_found: number;
+            /** Rows Matched */
+            rows_matched: number;
+            /**
+             * Statement Balance Paise
+             * @description Posted: the balance the statement gives for its last day (a card owed < 0).
+             */
+            statement_balance_paise: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "posted" | "waiting" | "mismatch" | "needs_account" | "ambiguous" | "scan" | "failed";
+            /** Total Due Paise */
+            total_due_paise: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StatementRowOut */
+        StatementRowOut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Balance Paise */
+            balance_paise: number | null;
+            /** Candidates */
+            candidates: components["schemas"]["LedgerRow"][];
+            /** Description */
+            description: string;
+            /** N */
+            n: number;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /** Reference */
+            reference: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "matched" | "ambiguous" | "added";
+            /** Txn Id */
+            txn_id: number | null;
         };
         /** StepOut */
         StepOut: {
@@ -2341,6 +2788,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    account_dues_api_accounts__account_id__dues_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dues"];
                 };
             };
             /** @description Validation Error */
@@ -3901,6 +4379,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_statements_api_statements_get: {
+        parameters: {
+            query?: {
+                account_id?: number | null;
+                document_id?: number | null;
+                status?: ("posted" | "waiting" | "mismatch" | "needs_account" | "ambiguous" | "scan" | "failed") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_statement_api_statements_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_statement_api_statements__statement_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_statement_account_api_statements__statement_id__account_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_statement_api_statements__statement_id__import_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_statement_api_statements__statement_id__post_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reread_statement_api_statements__statement_id__reread_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOut"];
                 };
             };
             /** @description Validation Error */

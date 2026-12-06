@@ -8,6 +8,7 @@ import { useAsync } from "../hooks";
 import { Link, navigate } from "../router";
 import { AccountForm } from "./Accounts";
 import { HoldingsTable } from "./Invest";
+import { LastStatement } from "./StatementPanel";
 import { TxnTable } from "./Transactions";
 
 export function AccountDetail({ id }: { id: number }) {
@@ -92,6 +93,7 @@ export function AccountDetail({ id }: { id: number }) {
                 ? "Tracked by value. Update it whenever you check — monthly is plenty."
                 : `${a.transactions} transactions · opening balance ${money(a.opening_balance_paise)}`}
           </span>
+          {a.tracking === "transactions" && <LastStatement accountId={a.id} card={a.kind === "credit_card"} />}
           {a.tracking !== "transactions" && snaps.data && snaps.data.length > 1 && (
             <LineChart
               height={180}

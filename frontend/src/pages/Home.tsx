@@ -193,6 +193,11 @@ const SYNC_SUB: Record<NeedItem["kind"], string> = {
   link: "Pick which demat account it is, so nothing is counted twice.",
   subscription: "Renew the broker’s API plan, or pause the connection.",
   failed_run: "See what happened in Settings.",
+  statement_mismatch: "Its rows don’t reach its own totals. Look before posting it.",
+  statement_needs_account: "Pick its account once; next month’s goes there by itself.",
+  statement_ambiguous: "Say whether those rows are already in your ledger.",
+  statement_scan: "Scans can’t be read. Download the e-statement instead.",
+  statement_differs: "The ledger and the statement disagree on its last day.",
 };
 
 function NeedsYou({ d, docs, sync }: { d: Dashboard; docs?: DocStats; sync?: NeedItem[] }) {

@@ -5,6 +5,7 @@ import { niceTicks } from "./components/Charts";
 import { arrivedFrom, docFrom, docTitle, sizeLabel } from "./docs";
 import { gainLabel, gainParts, holdingSource, pctLabel, unitsLabel } from "./invest";
 import { compact, formatINR, money, parseRupees, todayISO } from "./format";
+import { periodLabel } from "./pages/StatementPanel";
 import { match } from "./router";
 
 describe("formatINR", () => {
@@ -127,5 +128,13 @@ describe("investment labels", () => {
     expect(unitsLabel("120000")).toBe("1,20,000");
     expect(pctLabel(13.437)).toBe("13.4%");
     expect(pctLabel(null)).toBeNull();
+  });
+});
+
+describe("statement period", () => {
+  it("says what it knows", () => {
+    expect(periodLabel({ period_start: null, period_end: null })).toBe("Period not printed");
+    expect(periodLabel({ period_start: "2026-11-01", period_end: "2026-11-30" })).toMatch(/^1 Nov.* – 30 Nov/);
+    expect(periodLabel({ period_start: null, period_end: "2026-11-30" })).toMatch(/^to 30 Nov/);
   });
 });

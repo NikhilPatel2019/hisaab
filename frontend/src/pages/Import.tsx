@@ -174,6 +174,8 @@ export function Import() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <Chip tone="acc">{preview.rows_new} new</Chip>
                 {preview.rows_duplicate > 0 && <Chip>{preview.rows_duplicate} already in hisaab</Chip>}
+                {preview.rows_matched > 0 && <Chip>{preview.rows_matched} matched to rows already there</Chip>}
+                {preview.rows_ambiguous > 0 && <Chip tone="warn">{preview.rows_ambiguous} might already be there; added anyway</Chip>}
                 {preview.rows_skipped > 0 && <Chip>{preview.rows_skipped} lines skipped</Chip>}
                 {preview.first_date && preview.last_date && (
                   <Chip>
