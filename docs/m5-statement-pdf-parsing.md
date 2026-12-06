@@ -1,10 +1,30 @@
 # M5 — Bank and card statement parsing
 
-Status: **proposed** 6 December 2026. Nothing is built yet. The choices below need your answer first.
+Status: **approved** 6 December 2026 (every recommendation below, with the default first set of
+formats) and built on the `m5-statements` branch. This describes what shipped.
 
-## Choices for you
+### What shipped, and where it differs from the plan
 
-Each has a recommendation. Say "go" to take all of them, or change any.
+- Templates for all eight formats (`backend/src/hisaab/statements/formats/`) and the generic reader.
+  SBI Card's template lives in `sbi.py` next to SBI's savings template. Each is tested against made-up
+  look-alike PDFs; none has read a real statement yet, so every format is still "not yet" in
+  [statement-formats.md](statement-formats.md).
+- `statement_imports` also keeps the statement's last 4 digits (`mask`), so the account picker can
+  prefill it and the account learns its mask for next month.
+- One endpoint more than listed: `POST /api/statements/read` reads one filed statement now, without
+  waiting for the nightly sync (the Postbox's "Read it now"). Uploading a statement, or filing one by
+  hand, also reads it straight away when `HISAAB_AUTO_IMPORT_STATEMENTS` is on.
+- The matcher has one extra guard: a ledger row dated outside the incoming file's own period (within the
+  ±3 days) only matches if a reference number or most of the narration is shared, so the edge of one
+  month can't swallow a look-alike row from the next.
+- CSV import uses the matcher too, but a CSV has no review step, so rows it is unsure about are
+  **added** (and counted as "might already be there" in the preview) rather than held back. A statement
+  with such rows still waits for you.
+- Remembering the account for next month uses a filing rule when the statement arrived by mail (sender
+  domain + last 4 digits). For uploads, which have no sender, the account's last 4 digits do the same job.
+
+
+## Choices (all taken as recommended)
 
 | # | Choice | Recommendation | Why |
 |---|---|---|---|
