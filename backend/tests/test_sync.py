@@ -92,7 +92,7 @@ def test_postbox_sync_now_is_recorded_as_a_run(logged_in: TestClient, tmp_path: 
     assert c.post("/api/connectors/run?wait=true", headers=CSRF).status_code == 202
     run = c.get("/api/sync").json()["last_run"]
     assert run["trigger"] == "postbox"
-    assert [s["step"] for s in run["steps"]] == ["postbox", "cas"]
+    assert [s["step"] for s in run["steps"]] == ["postbox", "cas", "statements"]
     assert c.get("/api/connectors").json()[0]["last_ok_at"] is not None
     assert r.status_code == 201
 

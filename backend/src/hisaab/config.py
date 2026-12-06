@@ -50,6 +50,10 @@ class Settings(BaseSettings):
 
     # Read a CAS into holdings as soon as it lands in the postbox.
     auto_import_cas: bool = True
+    # Post a bank or card statement into the ledger by itself when it adds up to the paisa, its
+    # account is known and no row is in doubt. Off: statements are read and checked, then wait
+    # for you to post them.
+    auto_import_statements: bool = True
 
     # Used for "today" (month boundaries, the dashboard) and for the nightly sync's time.
     timezone: str = "Asia/Kolkata"

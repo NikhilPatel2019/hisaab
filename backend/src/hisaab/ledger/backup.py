@@ -14,7 +14,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from hisaab import __version__
-from hisaab.models import Account, BalanceSnapshot, Category, ImportBatch, Transaction
+from hisaab.models import (
+    Account,
+    BalanceSnapshot,
+    Category,
+    ImportBatch,
+    StatementImport,
+    Transaction,
+)
 
 FORMAT = "hisaab-backup"
 VERSION = 1
@@ -49,6 +56,7 @@ _TXN_FIELDS = [
 _IMPORT_FIELDS = [
     "id",
     "account_id",
+    "kind",
     "filename",
     "file_sha256",
     "rows_added",
@@ -104,6 +112,8 @@ def ledger_is_empty(session: Session) -> bool:
 
 
 def wipe_ledger(session: Session) -> None:
+    # Statement results describe what's in the ledger, so they go with it (and are read again).
+    session.execute(delete(StatementImport))
     for model in (Transaction, BalanceSnapshot, ImportBatch, Account):
         session.execute(delete(model))
     session.flush()

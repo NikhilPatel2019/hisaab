@@ -358,6 +358,44 @@ def cmd_cas(args: argparse.Namespace) -> int:
     return 1 if summary.failed else 0
 
 
+def cmd_statements(args: argparse.Namespace) -> int:
+    from hisaab.statements.importer import import_pending
+
+    settings = get_settings()
+    factory, vault, box = _invest_env()
+    with factory() as s:
+        summary = import_pending(
+            s,
+            vault,
+            box,
+            auto_post=settings.auto_import_statements,
+            retry_failed=args.retry_failed,
+        )
+    print(("✓ " if not (summary.failed or summary.needs_you) else "! ") + summary.text())
+    return 1 if summary.failed else 0
+
+
+def cmd_statement_check(args: argparse.Namespace) -> int:
+    """Layout facts and a verdict for one statement. Never names, numbers or amounts."""
+    from hisaab.docs.pdf import NotAPdf
+    from hisaab.statements import checkcmd
+
+    data = Path(args.file).read_bytes()
+    password = ""
+    try:
+        locked = checkcmd.needs_password(data)
+    except NotAPdf:
+        print("✗ This file isn't a PDF.", file=sys.stderr)
+        return checkcmd.EXIT_UNREADABLE
+    if locked:
+        password = (
+            sys.stdin.readline().rstrip("\n")
+            if args.password_stdin
+            else getpass.getpass("Statement password: ")
+        )
+    return checkcmd.run(data, password, sys.stdout, layout=args.layout, kind=args.kind)
+
+
 def cmd_prices(args: argparse.Namespace) -> int:
     from hisaab.invest import jobs
 
@@ -432,6 +470,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         box=box,
         timezone=settings.timezone,
         auto_import_cas=settings.auto_import_cas,
+        auto_import_statements=settings.auto_import_statements,
     )
     # Wait for another sync to finish without recording a "skipped" run every few seconds.
     from hisaab.sync import lease
@@ -556,6 +595,24 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--retry", action="store_true", help="also retry ones that failed before")
     c.set_defaults(func=cmd_cas)
 
+    st = sub.add_parser(
+        "statements", help="read every bank and card statement in the postbox into the ledger"
+    )
+    st.add_argument(
+        "--retry-failed", action="store_true", help="also retry ones that failed or didn't add up"
+    )
+    st.set_defaults(func=cmd_statements)
+
+    sc = sub.add_parser(
+        "statement-check",
+        help="check how a statement reads, printing layout facts only (safe to share)",
+    )
+    sc.add_argument("file", help="the statement PDF, as your bank sent it")
+    sc.add_argument("--layout", action="store_true", help="add header words, columns and shapes")
+    sc.add_argument("--kind", choices=("bank", "card"), help="if it can't tell on its own")
+    sc.add_argument("--password-stdin", action="store_true")
+    sc.set_defaults(func=cmd_statement_check)
+
     pr = sub.add_parser("prices", help="fetch NAVs and closing prices, and revalue holdings")
     pr.add_argument("--backfill", action="store_true", help="also fill in month-end history")
     pr.add_argument("--months", type=int, default=24)
@@ -564,7 +621,9 @@ def build_parser() -> argparse.ArgumentParser:
     sy = sub.add_parser(
         "sync", help="run the nightly sync now: statements, CAS, brokers, prices, revalue"
     )
-    sy.add_argument("--only", help="comma-separated steps: postbox,cas,brokers,prices,revalue")
+    sy.add_argument(
+        "--only", help="comma-separated steps: postbox,cas,statements,brokers,prices,revalue"
+    )
     sy.add_argument("--skip", help="comma-separated steps to leave out")
     sy.add_argument("--broker", help="only this broker connection (id or name)")
     sy.add_argument(

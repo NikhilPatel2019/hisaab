@@ -1,4 +1,4 @@
-"""One sync run: postbox → CAS → brokers → prices → revalue.
+"""One sync run: postbox → CAS → statements → brokers → prices → revalue.
 
 Every step is recorded. A step that fails doesn't stop the others: a mailbox being down is no
 reason not to refresh prices. Only one run happens at a time, anywhere (see `lease`).
@@ -32,14 +32,16 @@ from hisaab.invest.brokers.base import Http as BrokerHttp
 from hisaab.invest.valuation import revalue
 from hisaab.models import BrokerConnection, Connector, SyncRun, as_utc
 from hisaab.secretstore import SecretBox
+from hisaab.statements import importer as statements_importer
 from hisaab.sync import lease
 
 log = logging.getLogger("hisaab.sync")
 
-STEPS = ("postbox", "cas", "brokers", "prices", "revalue")
+STEPS = ("postbox", "cas", "statements", "brokers", "prices", "revalue")
 STEP_LABELS = {
     "postbox": "Fetching statements",
     "cas": "Reading new CAS",
+    "statements": "Reading bank and card statements",
     "brokers": "Asking your brokers",
     "prices": "Fetching prices",
     "revalue": "Revaluing holdings",
@@ -54,6 +56,8 @@ class SyncContext:
     box: SecretBox | None
     timezone: str = "Asia/Kolkata"
     auto_import_cas: bool = True
+    # Off: statements are still read and checked, but always wait for you to post them.
+    auto_import_statements: bool = True
     # None means the real internet; tests put fakes here.
     price_http: prices_mod.Http | None = None
     broker_http: BrokerHttp | None = None
@@ -123,6 +127,19 @@ def _cas(ctx: SyncContext) -> StepResult:
     if summary.failed:
         return StepResult("cas", "warn", summary.text())
     return StepResult("cas", "ok", summary.text())
+
+
+def _statements(ctx: SyncContext) -> StepResult:
+    with ctx.factory() as s:
+        summary = statements_importer.import_pending(
+            s, ctx.vault, ctx.box, auto_post=ctx.auto_import_statements
+        )
+    text = summary.text()
+    if summary.needs_you:
+        return StepResult("statements", "needs_you", text)
+    if summary.failed:
+        return StepResult("statements", "warn", text)
+    return StepResult("statements", "ok", text)
 
 
 def _brokers(ctx: SyncContext, ids: list[int] | None) -> StepResult:
@@ -265,6 +282,8 @@ def run(
                     r = _postbox(ctx, connector_ids)
                 elif step == "cas":
                     r = _cas(ctx)
+                elif step == "statements":
+                    r = _statements(ctx)
                 elif step == "brokers":
                     r = _brokers(ctx, broker_ids)
                 elif step == "prices":
