@@ -493,3 +493,27 @@ def test_errors_and_responses_never_carry_statement_contents(
         assert str(abs(t.amount)) not in caplog.text
     assert "4321" not in caplog.text
     assert si["message"] == "Row 7's balance doesn't match."
+
+
+def test_a_card_number_in_a_narration_doesnt_file_the_statement_under_the_card(
+    logged_in: TestClient,
+) -> None:
+    c = logged_in
+    auto_post(c)
+    # November's bank statement pays at a pharmacy with the card ending 9876.
+    card = account(c, "Rewards card", kind="credit_card", mask="9876")
+    doc = upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))
+    si = read(c, doc["document_id"])
+    assert si["status"] == "needs_account" and si["account_id"] is None, si
+    assert ledger(c, card) == []
+    assert c.get(f"/api/documents/{doc['document_id']}").json()["account_id"] is None
+
+    # An account with other last 4 digits isn't taken either.
+    account(c, "Old savings", mask="1111")
+    assert read(c, doc["document_id"])["status"] == "needs_account"
+
+    # Filing it by hand is always respected.
+    salary = account(c, "Salary")
+    c.patch(f"/api/documents/{doc['document_id']}", json={"account_id": salary}, headers=CSRF)
+    si = read(c, doc["document_id"])
+    assert si["status"] == "posted" and si["account_id"] == salary

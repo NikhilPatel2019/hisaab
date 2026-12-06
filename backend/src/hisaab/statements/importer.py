@@ -209,17 +209,31 @@ def _confirmed_by(session: Session, txn_id: int, si_id: int) -> bool:
 # --- which account --------------------------------------------------------------------------------
 
 
+_ACCOUNT_KINDS = {"bank_statement": ("bank",), "card_statement": ("credit_card",)}
+
+
+def _fits(doc: Document, s: Statement, account: Account) -> bool:
+    """Could this statement be this account's? Its kind, and its last 4 digits if both have them."""
+    if account.kind not in _ACCOUNT_KINDS.get(doc.kind, (account.kind,)):
+        return False
+    return not (s.mask and account.mask and account.mask != s.mask)
+
+
 def resolve_account(session: Session, doc: Document, s: Statement) -> Account | None:
     if doc.account_id is not None:
         account = session.get(Account, doc.account_id)
-        if account is not None:
+        # You (or one of your rules) filed it: that stands. An automatic guess from the
+        # Postbox must still fit: a bank statement's narrations can carry a card's number.
+        chosen = doc.classified_by == MANUAL or (doc.classified_by or "").startswith("rule:")
+        if account is not None and (chosen or _fits(doc, s, account)):
             return account
     accounts = list(session.scalars(select(Account)))
     found = match_account(doc.kind, f"XXXX{s.mask}" if s.mask else None, doc.institution, accounts)
-    if found is None:
-        return None
-    doc.account_id = found
-    return session.get(Account, found)
+    account = session.get(Account, found) if found is not None else None
+    if account is not None and not _fits(doc, s, account):
+        account = None
+    doc.account_id = account.id if account is not None else None
+    return account
 
 
 def remember_account(
