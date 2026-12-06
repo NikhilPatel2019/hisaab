@@ -7,6 +7,7 @@ import { arrivedFrom, DOC_CODES, DOC_KINDS, docFrom, docTitle, receivedOn, sende
 import { shortDate, todayISO } from "../format";
 import { useAsync } from "../hooks";
 import { Link, navigate, useLocation } from "../router";
+import { StatementPanel } from "./StatementPanel";
 
 type Filter = "all" | "need" | "banks" | "cards" | "investments";
 const FILTERS: [Filter, string][] = [
@@ -469,6 +470,7 @@ function DocDrawer({ id, onClose, onChanged }: { id: number; onClose: () => void
           </a>
         </div>
         {locked && <UnlockForm doc={d} onDone={changed} />}
+        {!locked && d.status === "filed" && (d.kind === "bank_statement" || d.kind === "card_statement") && <StatementPanel doc={d} onChanged={changed} />}
         {/* Remount after unlocking or refiling so the form shows the new values. */}
         <FileForm key={`${d.kind}|${d.status}|${d.period_end}`} doc={d} accounts={accounts.data ?? []} onDone={changed} />
       </div>

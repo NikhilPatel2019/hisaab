@@ -25,6 +25,9 @@ export type BrokerKind = S["BrokerKindOut"];
 export type SyncStatus = S["SyncStatus"];
 export type SyncRun = S["SyncRunOut"];
 export type NeedItem = S["NeedItem"];
+export type Statement = S["StatementOut"];
+export type StatementDetail = S["StatementDetail"];
+export type Dues = S["Dues"];
 
 const csrf: Middleware = {
   onRequest({ request }) {

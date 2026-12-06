@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hisaab.ledger import matcher
 from hisaab.ledger.text import (
     DATE_FORMATS,
     detect_date_format,
@@ -279,23 +281,28 @@ def parse_rows(rows: list[list[str]], m: Mapping) -> ParseResult:
     return out
 
 
-def fingerprints(rows: list[ParsedRow]) -> list[str]:
-    """Stable per row. Two identical rows on the same day (two ₹20 teas) get #0 and #1."""
+def fingerprint_keys(rows: Iterable[tuple[date, int, str, str | None]]) -> list[str]:
+    """Stable per row: (date, amount, narration, reference). Two identical rows on the same day
+    (two ₹20 teas) get #0 and #1. Statement rows use the same scheme as CSV rows."""
     seen: Counter[str] = Counter()
     out = []
-    for r in rows:
+    for posted_on, amount_paise, description, reference in rows:
         key = "|".join(
             [
-                r.posted_on.isoformat(),
-                str(r.amount_paise),
-                normalise_text(r.description),
-                normalise_text(r.reference or ""),
+                posted_on.isoformat(),
+                str(amount_paise),
+                normalise_text(description),
+                normalise_text(reference or ""),
             ]
         )
         n = seen[key]
         seen[key] += 1
         out.append(hashlib.sha256(f"{key}#{n}".encode()).hexdigest())
     return out
+
+
+def fingerprints(rows: list[ParsedRow]) -> list[str]:
+    return fingerprint_keys((r.posted_on, r.amount_paise, r.description, r.reference) for r in rows)
 
 
 def existing_hashes(session: Session, account_id: int, hashes: list[str]) -> set[str]:
@@ -312,6 +319,41 @@ def existing_hashes(session: Session, account_id: int, hashes: list[str]) -> set
             if h
         )
     return found
+
+
+def match_existing(
+    session: Session, account_id: int, rows: list[ParsedRow], hashes: list[str], dupes: set[str]
+) -> dict[int, matcher.Outcome]:
+    """Rows not in the ledger by fingerprint that are there anyway: the same amount within a few
+    days, put there by a statement or another export that words it differently."""
+    fresh = [i for i, h in enumerate(hashes) if h not in dupes]
+    if not fresh or not rows:
+        return {}
+    lo = min(r.posted_on for r in rows)
+    hi = max(r.posted_on for r in rows)
+    exact = (
+        set(
+            session.scalars(
+                select(Transaction.id).where(
+                    Transaction.account_id == account_id, Transaction.dedupe_hash.in_(list(dupes))
+                )
+            )
+        )
+        if dupes
+        else set()
+    )
+    existing = matcher.load_existing(session, account_id, lo, hi, exclude=exact)
+    incoming = [
+        matcher.Incoming(
+            key=i,
+            posted_on=rows[i].posted_on,
+            amount_paise=rows[i].amount_paise,
+            description=rows[i].description,
+            reference=rows[i].reference,
+        )
+        for i in fresh
+    ]
+    return matcher.match_rows(incoming, existing, covers=(lo, hi))
 
 
 # --- preview and import ---------------------------------------------------------------------
@@ -359,6 +401,12 @@ class Preview(BaseModel):
     rows_found: int
     rows_new: int
     rows_duplicate: int
+    rows_matched: int = Field(
+        description="Already in the ledger with other wording (from a statement, say)."
+    )
+    rows_ambiguous: int = Field(
+        description="Might already be in the ledger; imported anyway, worth a look."
+    )
     rows_skipped: int
     first_date: date | None
     last_date: date | None
@@ -386,13 +434,18 @@ def preview(session: Session, account: Account, content: str, mapping: Mapping |
     parsed = parse_rows(table, m)
     hashes = fingerprints(parsed.rows)
     dupes = existing_hashes(session, account.id, hashes)
+    matches = match_existing(session, account.id, parsed.rows, hashes, dupes)
+    matched = {i for i, o in matches.items() if o.kind == "matched"}
+    ambiguous = sum(1 for o in matches.values() if o.kind == "ambiguous")
     dates = [r.posted_on for r in parsed.rows]
     return Preview(
         columns=columns,
         mapping=m,
         rows_found=len(parsed.rows),
-        rows_new=sum(1 for h in hashes if h not in dupes),
+        rows_new=sum(1 for i, h in enumerate(hashes) if h not in dupes and i not in matched),
         rows_duplicate=sum(1 for h in hashes if h in dupes),
+        rows_matched=len(matched),
+        rows_ambiguous=ambiguous,
         rows_skipped=parsed.skipped,
         first_date=min(dates) if dates else None,
         last_date=max(dates) if dates else None,
@@ -404,9 +457,9 @@ def preview(session: Session, account: Account, content: str, mapping: Mapping |
                 description=r.description,
                 amount_paise=r.amount_paise,
                 balance_paise=r.balance_paise,
-                duplicate=h in dupes,
+                duplicate=h in dupes or i in matched,
             )
-            for r, h in list(zip(parsed.rows, hashes, strict=True))[:8]
+            for i, (r, h) in enumerate(list(zip(parsed.rows, hashes, strict=True))[:8])
         ],
     )
 
@@ -422,6 +475,8 @@ class ImportResult(BaseModel):
     import_id: int
     rows_added: int
     rows_duplicate: int
+    rows_matched: int
+    rows_ambiguous: int
     rows_skipped: int
     uncategorised: int
     opening_balance_set_paise: int | None
@@ -442,6 +497,7 @@ def run_import(
         raise ImportProblem("No transactions found with this mapping. Check the date column.")
     hashes = fingerprints(parsed.rows)
     dupes = existing_hashes(session, account.id, hashes)
+    matches = match_existing(session, account.id, parsed.rows, hashes, dupes)
 
     file_sha = hashlib.sha256(content.encode()).hexdigest()
     same_file = session.scalar(
@@ -463,11 +519,17 @@ def run_import(
     session.add(batch)
     session.flush()
 
-    added = uncategorised = 0
-    for row, h in zip(parsed.rows, hashes, strict=True):
+    added = uncategorised = matched = ambiguous = 0
+    for i, (row, h) in enumerate(zip(parsed.rows, hashes, strict=True)):
         if h in dupes:
             continue
         dupes.add(h)
+        outcome = matches.get(i)
+        if outcome is not None and outcome.kind == "matched":
+            matched += 1
+            continue
+        if outcome is not None and outcome.kind == "ambiguous":
+            ambiguous += 1
         category_id = categories.get(row.category.lower()) if row.category else None
         uncategorised += category_id is None
         session.add(
@@ -527,7 +589,9 @@ def run_import(
     return ImportResult(
         import_id=batch.id,
         rows_added=added,
-        rows_duplicate=len(parsed.rows) - added,
+        rows_duplicate=len(parsed.rows) - added - matched,
+        rows_matched=matched,
+        rows_ambiguous=ambiguous,
         rows_skipped=parsed.skipped,
         uncategorised=uncategorised,
         opening_balance_set_paise=opening_set,

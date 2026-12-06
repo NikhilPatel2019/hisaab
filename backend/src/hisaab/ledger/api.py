@@ -489,6 +489,7 @@ class ImportOut(BaseModel):
     id: int
     account_id: int
     account: str
+    kind: Literal["csv", "statement"]
     filename: str
     rows_added: int
     rows_duplicate: int
@@ -549,6 +550,7 @@ def list_imports(db: Db, account_id: int | None = None) -> list[ImportOut]:
             id=b.id,
             account_id=b.account_id,
             account=name,
+            kind=b.kind,
             filename=b.filename,
             rows_added=b.rows_added,
             rows_duplicate=b.rows_duplicate,
@@ -567,6 +569,12 @@ class UndoResult(BaseModel):
 @router.delete("/imports/{import_id}")
 def undo_import(import_id: int, db: Db) -> UndoResult:
     batch = _get(db, ImportBatch, import_id, "import")
+    if batch.kind == "statement":
+        from hisaab.statements.importer import undo_batch
+
+        removed = undo_batch(db, batch)
+        if removed is not None:
+            return UndoResult(transactions_removed=removed)
     txns = list(db.scalars(select(Transaction).where(Transaction.import_id == batch.id)))
     for t in txns:
         db.delete(t)

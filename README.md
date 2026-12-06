@@ -6,9 +6,10 @@ Bank and card statements, mutual funds, shares, tax and goals in one place, and 
 hisaab is a template, not a service. There is no hisaab cloud, no sign-up and no telemetry.
 You clone it, run it on your laptop or your own server, and point it at a database you control.
 
-> **Status: M4 — brokers and the nightly sync.** Accounts, transactions, CSV import, net worth, the
-> statement postbox and CAS holdings work, and now your Zerodha or Groww holdings refresh every night on
-> their own, with one card saying what happened. Statement PDF parsing arrives in M5 (see [Roadmap](#roadmap)).
+> **Status: M5 — bank and card statements.** Accounts, transactions, CSV import, net worth, the
+> statement postbox, CAS holdings and the nightly broker sync work, and now the bank and card statements
+> in your postbox become ledger transactions by themselves, each one checked to the paisa first
+> (see [Roadmap](#roadmap)).
 
 ## What you get today
 
@@ -138,7 +139,8 @@ The app is only reachable through Caddy; port 8000 isn't published.
 3. Import. Re-import whenever you like; duplicates are skipped.
 
 Card exports often list spends as positive numbers; hisaab flips them automatically for credit-card
-accounts (and leaves rows marked `Cr` alone). Reading transactions out of statement PDFs comes in M5.
+accounts (and leaves rows marked `Cr` alone). Rows a statement PDF already brought in are matched, not
+added twice, even when the CSV words them differently or dates them a day or two apart.
 
 ## Bringing in statements
 
@@ -164,6 +166,32 @@ months, fund NAV history from [api.mfapi.in](https://www.mfapi.in/). The nightly
 Originals live in `data/vault/` (set `HISAAB_VAULT_DIR` to move it). **Back this folder up** along with
 your database; the JSON backup doesn't include it.
 
+## Statements into the ledger
+
+Bank and card statement PDFs in the postbox are read on the spot (and by the nightly sync), entirely on
+your machine. Each one is **checked to the paisa** before anything is posted: for a bank, every running
+balance and opening + rows = closing; for a card, previous balance − credits + spends = total due, and
+the rows must agree with the summary box. A statement posts by itself only when it adds up, its account
+is known and no row is in doubt. Otherwise it waits under **Needs you** saying why: it doesn't add up
+(naming the row), it needs an account (pick or create one once; next month's goes there by itself), or
+some rows might already be in your ledger (say which). Scans have no text to read; download the
+e-statement instead.
+
+Rows already in the ledger, from a CSV, an overlapping statement or typed in by hand, are matched by
+amount within three days and marked confirmed rather than added again. Every posted statement can be
+undone from the Postbox or the Import page, which takes out exactly the rows it added.
+
+Readers exist for HDFC Bank, ICICI Bank, SBI and Axis Bank (savings and credit card) and SBI Card, plus a
+generic reader for other layouts that must pass the same check. Set `HISAAB_AUTO_IMPORT_STATEMENTS=false`
+to read and check statements but post them yourself. Card pages show the latest bill: total due, minimum
+due and the due date.
+
+If a statement of yours doesn't read, `hisaab statement-check FILE --layout` prints its layout (column
+positions, header words, row shapes) and the verdict, never names, numbers or amounts, so the output is
+safe to share in an issue. Formats checked against a real statement are listed in
+[docs/statement-formats.md](docs/statement-formats.md); the design is in
+[docs/m5-statement-pdf-parsing.md](docs/m5-statement-pdf-parsing.md).
+
 ## Connecting your broker
 
 Open **Settings → Brokers**.
@@ -186,8 +214,8 @@ hisaab. Dhan and Angel One need your trading PIN as well, so they aren't support
 
 ## The nightly sync
 
-The server runs it at `HISAAB_SYNC_TIME` (default `02:30`, in `HISAAB_TIMEZONE`): statements, CAS, brokers,
-prices, values, in that order. A failing step doesn't stop the others. **Settings → Nightly sync** shows the
+The server runs it at `HISAAB_SYNC_TIME` (default `02:30`, in `HISAAB_TIMEZONE`): new statements, CAS,
+bank and card statements into the ledger, brokers, prices, values, in that order. A failing step doesn't stop the others. **Settings → Nightly sync** shows the
 last run and has **Run now**.
 
 Not running the server all the time, or prefer cron? Set `HISAAB_SYNC_ENABLED=false` and run:
@@ -209,6 +237,8 @@ is running; `--wait-lock 600` waits for it). `make ingest prices` still works to
 | `hisaab check` | Show the configuration without revealing secrets. |
 | `hisaab demo` | Load a fictional household into an empty ledger (`--remove` takes it out). |
 | `hisaab cas` | Read every CAS in the postbox into holdings (`--retry` for ones that failed). |
+| `hisaab statements` | Read every new bank and card statement in the postbox into the ledger (`--retry-failed` for ones that failed or didn't add up). |
+| `hisaab statement-check FILE` | Check how a statement reads. Prints its format and the paisa-check verdict (`--layout` for column positions), never your numbers. |
 | `hisaab prices` | Fetch NAVs and closing prices and revalue holdings (`--backfill` fills in month-end history). |
 | `hisaab cas-compat ORIGINAL UNLOCKED` | Check casparser reads an unlocked copy exactly like the original. Prints a verdict, never your numbers. |
 | `hisaab sync` | Run the nightly sync now (`--only`/`--skip` steps, `--broker NAME`, `--status` for the last and next run). |
@@ -232,8 +262,8 @@ is running; `--wait-lock 600` waits for it). `make ingest prices` still works to
 | M1 | Ledger, CSV import, first net-worth dashboard ✓ |
 | M2 | Statement vault (originals kept untouched), mail and Drive ingestion ✓ |
 | M3 | Holdings from your CAS, daily valuation, XIRR ✓ |
-| **M4** | Broker connectors (Zerodha, Groww) and the nightly sync ← *you are here* |
-| M5 | Bank and card statement parsing, checked to the paisa |
+| M4 | Broker connectors (Zerodha, Groww) and the nightly sync ✓ |
+| **M5** | Bank and card statement parsing, checked to the paisa ← *you are here* |
 | M6 | Categories and merchant rules |
 | M7 | Spending, recurring payments and dues |
 | M8 | Tax estimate and capital gains |

@@ -69,7 +69,18 @@ class SyncRunOut(BaseModel):
 
 
 class NeedItem(BaseModel):
-    kind: Literal["login", "secret", "link", "subscription", "failed_run"]
+    kind: Literal[
+        "login",
+        "secret",
+        "link",
+        "subscription",
+        "failed_run",
+        "statement_mismatch",
+        "statement_needs_account",
+        "statement_ambiguous",
+        "statement_scan",
+        "statement_differs",
+    ]
     title: str
     href: str
     broker_id: int | None = None
@@ -127,6 +138,12 @@ def needs_you(db: Session) -> list[NeedItem]:
         )
         if c.needs in NEED_TEXT
     ]
+    from hisaab.statements.api import needs_you as statement_needs
+
+    out.extend(
+        NeedItem(kind=kind, title=title, href=href)  # type: ignore[arg-type]
+        for kind, title, href in statement_needs(db)
+    )
     last = orchestrator.last_run(db, full_only=True)
     if last is not None and last.status in ("failed", "partial"):
         out.append(

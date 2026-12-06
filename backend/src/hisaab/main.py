@@ -29,6 +29,7 @@ from hisaab.invest.api import router as invest_router
 from hisaab.ledger.api import router as ledger_router
 from hisaab.secretstore import SecretBox
 from hisaab.security import LoginLimiter
+from hisaab.statements.api import router as statements_router
 from hisaab.sync import orchestrator
 from hisaab.sync.api import brokers_public, brokers_router, sync_router
 from hisaab.sync.scheduler import Scheduler
@@ -154,16 +155,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             box=app.state.secret_box,
             timezone=settings.timezone,
             auto_import_cas=settings.auto_import_cas,
+            auto_import_statements=settings.auto_import_statements,
             price_http=app.state.price_http,
             broker_http=app.state.broker_http,
         )
 
     def postbox_job(ids: list[int], progress: Callable[[str], None]) -> object:
-        # "Sync now" on the Postbox: those connections, then any CAS they brought in.
+        # "Sync now" on the Postbox: those connections, then any CAS and statements they brought.
         return orchestrator.run(
             make_ctx(),
             trigger="postbox",
-            steps=("postbox", "cas"),
+            steps=("postbox", "cas", "statements"),
             connector_ids=ids,
             progress=progress,
         )
@@ -204,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ledger_router)
     app.include_router(docs_router)
     app.include_router(invest_router)
+    app.include_router(statements_router)
     app.include_router(sync_router)
     app.include_router(brokers_router)
     app.include_router(brokers_public)

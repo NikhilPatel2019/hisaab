@@ -138,13 +138,22 @@ class Category(Base):
     )
 
 
+IMPORT_KINDS = ("csv", "statement")
+
+
 class ImportBatch(Base):
-    """One CSV file brought into one account. Lets you see what came from where, and undo it."""
+    """One CSV file, or one statement, brought into one account. Lets you see what came from
+    where, and undo it."""
 
     __tablename__ = "imports"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(10), default="csv", server_default="csv")
+    # The statement in the Postbox this batch came from (kind "statement").
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
     filename: Mapped[str] = mapped_column(String(255))
     file_sha256: Mapped[str] = mapped_column(String(64))
     rows_added: Mapped[int] = mapped_column(Integer, default=0)
@@ -179,6 +188,10 @@ class Transaction(Base):
     )
     # Same file imported twice → same hashes → nothing added the second time.
     dedupe_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The statement that found this row already in the ledger and vouched for it.
+    confirmed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("statement_imports.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
@@ -303,6 +316,59 @@ class DocRule(Base):
         ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+STATEMENT_STATUSES = (
+    "posted",
+    "waiting",
+    "mismatch",
+    "needs_account",
+    "ambiguous",
+    "scan",
+    "failed",
+)
+
+
+class StatementImport(Base):
+    """The result of reading one bank or card statement: what it says, whether it adds up to the
+    paisa, and what it put in the ledger. Narrations and amounts of rows aren't kept here; the
+    statement itself, in the vault, is the record."""
+
+    __tablename__ = "statement_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), unique=True
+    )
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
+    )
+    format: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    format_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(4))  # bank | card
+    mask: Mapped[str | None] = mapped_column(String(8), nullable=True)  # last 4 digits only
+    period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    opening_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    closing_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    previous_balance_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    total_due_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    minimum_due_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    credit_limit_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    status: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    rows_found: Mapped[int] = mapped_column(Integer, default=0)
+    rows_added: Mapped[int] = mapped_column(Integer, default=0)
+    rows_matched: Mapped[int] = mapped_column(Integer, default=0)
+    rows_ambiguous: Mapped[int] = mapped_column(Integer, default=0)
+    import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("imports.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
 
 
 # --- investments: instruments, holdings from CAS, prices ----------------------------------------

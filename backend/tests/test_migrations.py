@@ -11,6 +11,11 @@ def test_migrations_create_expected_tables(db_url: str) -> None:
     tables = set(inspect(engine).get_table_names())
     assert {"alembic_version", "app_meta", "secrets"} <= tables
     assert {"broker_connections", "sync_runs", "locks"} <= tables
+    assert "statement_imports" in tables
+    imports = {c["name"] for c in inspect(engine).get_columns("imports")}
+    assert {"kind", "document_id"} <= imports
+    txns = {c["name"] for c in inspect(engine).get_columns("transactions")}
+    assert "confirmed_by" in txns
     with engine.connect() as conn:
         origin = conn.execute(text("SELECT value FROM app_meta WHERE name = 'schema_origin'"))
         assert origin.scalar_one().startswith("hisaab")

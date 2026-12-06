@@ -29,6 +29,7 @@ from hisaab.models import (
     Lock,
     Price,
     Secret,
+    StatementImport,
     SyncRun,
 )
 from hisaab.secretstore import new_key
@@ -65,12 +66,14 @@ def settings(db_url: str, password_hash: str, tmp_path: Path) -> Settings:
         secret_key=new_key(),
         vault_dir=str(tmp_path / "vault"),
         auto_import_cas=False,  # tests that want it switch it on
+        auto_import_statements=False,
         sync_enabled=False,  # scheduler tests drive it themselves
     )
 
 
 def wipe_all(s: Session) -> None:
     for model in (
+        StatementImport,
         SyncRun,
         Lock,
         BrokerConnection,

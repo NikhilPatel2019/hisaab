@@ -98,16 +98,26 @@ def _get(db: Session, model: type[Any], id_: int, what: str) -> Any:
 
 
 def kick_cas_import(request: Request, db: Session) -> None:
-    """If the postbox now holds a CAS we haven't read, read it in the background."""
+    """If the postbox now holds a CAS or a statement we haven't read, read it in the background."""
     from hisaab.invest.importer import pending
+    from hisaab.statements import importer as statements
 
-    if not request.app.state.settings.auto_import_cas or not pending(db):
+    settings = request.app.state.settings
+    cas_waiting = settings.auto_import_cas and bool(pending(db))
+    statements_waiting = settings.auto_import_statements and bool(statements.pending(db))
+    if not (cas_waiting or statements_waiting):
         return
     factory, vault, box = request.app.state.sessionmaker, vault_of(request), optional_box(request)
-    on = datetime.now(ZoneInfo(request.app.state.settings.timezone)).date()
-    runner_of(request).start_job(
-        "Reading CAS files", lambda: invest_jobs.import_cas(factory, vault, box, on)
-    )
+    on = datetime.now(ZoneInfo(settings.timezone)).date()
+
+    def job() -> None:
+        if cas_waiting:
+            invest_jobs.import_cas(factory, vault, box, on)
+        if statements_waiting:
+            with factory() as s:
+                statements.import_pending(s, vault, box, auto_post=True)
+
+    runner_of(request).start_job("Reading new statements", job)
 
 
 # --- documents --------------------------------------------------------------------------------
