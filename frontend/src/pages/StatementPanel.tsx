@@ -188,7 +188,7 @@ function StatementView({ id, onChanged }: { id: number; onChanged: () => void })
           </Chip>
         )}
         {s.read_error && <Chip tone="down">{s.read_error}</Chip>}
-        {s.message && s.status !== "posted" && <span className="sub">{s.message}</span>}
+        {s.message && s.status !== "posted" && s.message !== s.check?.message && <span className="sub">{s.message}</span>}
         {s.status === "posted" && s.statement_balance_paise !== null && s.ledger_balance_paise !== null && (
           <span className="sub">
             {s.statement_balance_paise === s.ledger_balance_paise
@@ -269,12 +269,9 @@ function StatementView({ id, onChanged }: { id: number; onChanged: () => void })
         <table className="tbl" aria-label="Statement rows">
           <thead>
             <tr>
-              <th style={{ width: 70 }}>Date</th>
+              <th style={{ width: 56 }}>Date</th>
               <th>Narration</th>
               <th className="num">Amount</th>
-              <th className="num" style={{ width: 130 }}>
-                <span className="sr-only">What it is</span>
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -283,12 +280,14 @@ function StatementView({ id, onChanged }: { id: number; onChanged: () => void })
                 <td className="n" style={{ whiteSpace: "nowrap" }}>
                   {shortDate(r.posted_on)}
                 </td>
-                <td style={{ maxWidth: 260, overflowWrap: "anywhere" }}>{r.description}</td>
-                <td className="num">
-                  <Amount paise={r.amount_paise} strong={false} />
-                </td>
-                <td className="num">
-                  <Chip tone={ROW_BADGE[r.status].tone}>{ROW_BADGE[r.status].label}</Chip>
+                <td style={{ overflowWrap: "anywhere", fontSize: 13 }}>{r.description}</td>
+                <td className="num" style={{ verticalAlign: "top" }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                    <Amount paise={r.amount_paise} strong={false} />
+                    <Chip tone={ROW_BADGE[r.status].tone} style={{ fontSize: 11, padding: "2px 8px" }}>
+                      {ROW_BADGE[r.status].label}
+                    </Chip>
+                  </div>
                 </td>
               </tr>
             ))}
