@@ -26,6 +26,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -40,6 +41,13 @@ NAMING_CONVENTION = {
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def as_utc(dt: datetime | None) -> datetime | None:
+    """SQLite and MySQL hand timestamps back without a zone; they were stored as UTC."""
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
 class Base(DeclarativeBase):
@@ -301,7 +309,8 @@ class DocRule(Base):
 
 INSTRUMENT_KINDS = ("mf", "equity", "bond", "nps", "other")
 ASSET_CLASSES = ("equity", "debt", "hybrid", "gold", "other")
-PRICE_SOURCES = ("cas", "amfi", "mfapi", "nse", "bse", "manual")
+PRICE_SOURCES = ("cas", "amfi", "mfapi", "nse", "bse", "manual", "broker")
+HOLDING_SOURCES = ("cas", "broker")
 # Units and prices are stored as whole numbers of millionths, so they stay exact on every
 # database (SQLite has no true decimal type). Values stay in paise like the rest of the ledger.
 E6 = 1_000_000
@@ -341,6 +350,9 @@ class Holding(Base):
     document_id: Mapped[int | None] = mapped_column(
         ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
+    # "cas": units, price and value exactly as a statement printed them.
+    # "broker": units from your broker's API; the value follows market prices.
+    source: Mapped[str] = mapped_column(String(10), default="cas", server_default="cas")
 
 
 class Price(Base):
@@ -400,3 +412,73 @@ class CasImport(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+# --- broker connections and the nightly sync ----------------------------------------------------
+
+BROKER_KINDS = ("kite", "groww")
+BROKER_NEEDS = ("login", "secret", "link", "subscription")
+SYNC_TRIGGERS = ("schedule", "catchup", "manual", "postbox", "login", "cli")
+SYNC_STATUSES = ("running", "ok", "partial", "failed", "skipped")
+
+
+class BrokerConnection(Base):
+    """A broker account hisaab reads holdings from. Keys and tokens live in the secret store."""
+
+    __tablename__ = "broker_connections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(100))
+    # The holdings account this broker's demat writes into (often the one your CAS made).
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
+    )
+    # Non-secret settings as JSON, e.g. the Kite app's API key.
+    config: Mapped[str] = mapped_column(Text, default="{}")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # A one-way hash of the broker's client id: tells two logins apart, reveals nothing.
+    identity: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When the current session token stops working. Mirrors the encrypted token's expiry so
+    # status pages never need to decrypt anything.
+    session_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # What the person must do before the next sync can work: login | secret | link | subscription.
+    needs: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    last_summary: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SyncRun(Base):
+    """One run of the sync: what started it, and what each step did."""
+
+    __tablename__ = "sync_runs"
+    __table_args__ = (Index("ix_sync_runs_started_at", "started_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trigger: Mapped[str] = mapped_column(String(12))
+    status: Mapped[str] = mapped_column(String(12), default="running")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    owner: Mapped[str] = mapped_column(String(64))
+    # Every step, for every connection: what counts as "tonight's sync". A Fetch now for one
+    # broker, or `hisaab sync --only prices`, is a partial run.
+    full: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # JSON list of {"step", "status", "text", "secs"}.
+    steps: Mapped[str] = mapped_column(Text, default="[]")
+    summary: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class Lock(Base):
+    """A lease: whoever holds an unexpired row may run. Works across processes and machines."""
+
+    __tablename__ = "locks"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64))
+    acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

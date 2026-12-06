@@ -10,6 +10,7 @@ def test_migrations_create_expected_tables(db_url: str) -> None:
     engine = make_engine(db_url)
     tables = set(inspect(engine).get_table_names())
     assert {"alembic_version", "app_meta", "secrets"} <= tables
+    assert {"broker_connections", "sync_runs", "locks"} <= tables
     with engine.connect() as conn:
         origin = conn.execute(text("SELECT value FROM app_meta WHERE name = 'schema_origin'"))
         assert origin.scalar_one().startswith("hisaab")

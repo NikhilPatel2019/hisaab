@@ -20,6 +20,11 @@ export type Connector = S["ConnectorOut"];
 export type PasswordState = S["PasswordState"];
 export type Portfolio = S["Portfolio"];
 export type HoldingRow = S["HoldingOut"];
+export type Broker = S["BrokerOut"];
+export type BrokerKind = S["BrokerKindOut"];
+export type SyncStatus = S["SyncStatus"];
+export type SyncRun = S["SyncRunOut"];
+export type NeedItem = S["NeedItem"];
 
 const csrf: Middleware = {
   onRequest({ request }) {

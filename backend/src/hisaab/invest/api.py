@@ -21,7 +21,7 @@ from hisaab.invest.importer import pending
 from hisaab.invest.num import e6_str
 from hisaab.invest.prices import STALE_AFTER_DAYS
 from hisaab.invest.valuation import positions, xirr_for
-from hisaab.models import CasImport, Document, Holding, InvestmentTxn
+from hisaab.models import BrokerConnection, CasImport, Document, Holding, InvestmentTxn, as_utc
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 Db = Annotated[Session, Depends(get_session)]
@@ -98,7 +98,8 @@ class Portfolio(BaseModel):
     xirr_pct: float | None  # from fund transactions in detailed CAS
     xirr_covers_paise: int  # how much of the total the XIRR is about
     prices_as_of: date | None
-    statement_date: date | None
+    statement_date: date | None  # the newest CAS
+    brokers_synced_at: datetime | None = None  # the newest successful broker sync
     stale: int
     mix: list[MixOut]
     accounts: list[HoldingsAccountOut]
@@ -224,7 +225,8 @@ def get_portfolio(request: Request, db: Db, account_id: int | None = None) -> Po
         xirr_pct=_pct(xirr_for(all_txns, covered, on)) if all_txns else None,
         xirr_covers_paise=covered,
         prices_as_of=max(market) if market else None,
-        statement_date=db.scalar(select(func.max(Holding.as_of))),
+        statement_date=db.scalar(select(func.max(Holding.as_of)).where(Holding.source == "cas")),
+        brokers_synced_at=as_utc(db.scalar(select(func.max(BrokerConnection.last_ok_at)))),
         stale=sum(1 for r in rows if r.stale),
         mix=[
             MixOut(key=k, label=CLASS_LABELS[k], value_paise=v)  # type: ignore[arg-type]
