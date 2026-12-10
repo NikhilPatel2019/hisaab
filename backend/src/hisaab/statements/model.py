@@ -24,6 +24,7 @@ DATE_FORMATS = (
     "%d-%b-%y",
     "%d %B %Y",
     "%d %B, %Y",
+    "%d %b, %Y",
     "%b %d, %Y",
     "%Y-%m-%d",
 )
@@ -32,7 +33,7 @@ _AMOUNT = re.compile(r"^[-(+]?(?:₹|rs\.?|inr)?\s*[\d,]*\d(?:\.\d{1,2})?\)?$", 
 
 
 def parse_date(text: str, formats: tuple[str, ...] = DATE_FORMATS) -> date | None:
-    t = strip_time(" ".join(text.split()))
+    t = strip_time(" ".join(text.split()).strip("|").strip())
     for fmt in formats:
         try:
             return datetime.strptime(t, fmt).date()

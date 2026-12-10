@@ -205,6 +205,24 @@ def _text(ws: Sequence[Word] | None) -> str:
     return " ".join(w.text for w in ws or ())
 
 
+# A rupee sign some statements' fonts draw as a letter ("C1,234.00") or print as its own word.
+_RUPEE_PREFIX = re.compile(r"^(?:₹|`|C)(?=[\d,]*\d)")
+_MARKERS = {"cr", "dr", "c", "d"}
+
+
+def _amount_text(ws: Sequence[Word] | None) -> str:
+    """An amount cell's text without what isn't the amount: a rupee sign in front (on its own or
+    stuck to the number) and icons after it. A sign in front and a Cr/Dr marker after stay."""
+    tokens = [w.text for w in ws or ()]
+    first = next((i for i, t in enumerate(tokens) if any(ch.isdigit() for ch in t)), None)
+    if first is None:
+        return " ".join(tokens)
+    sign = "".join(t for t in tokens[:first] if t in ("+", "-"))
+    number = _RUPEE_PREFIX.sub("", tokens[first])
+    after = [t for t in tokens[first + 1 :] if _token(t) in _MARKERS]
+    return " ".join(filter(None, (sign + number, *after[:1])))
+
+
 def _height(line: Line) -> float:
     return max((w.bottom - w.top for w in line.words), default=8.0)
 
@@ -225,16 +243,18 @@ def _shape(cells: Mapping[Role, list[Word]], columns: Columns) -> str:
 
 def _amount(t: Template, cells: Mapping[Role, list[Word]]) -> int | None:
     if "debit" in cells or "credit" in cells:
-        d = amount_of(_text(cells.get("debit")))
-        c = amount_of(_text(cells.get("credit")))
+        d = amount_of(_amount_text(cells.get("debit")))
+        c = amount_of(_amount_text(cells.get("credit")))
         if d is None and c is None:
             return None
         return abs(c or 0) - abs(d or 0)
-    raw = _text(cells.get("amount"))
+    raw = _amount_text(cells.get("amount"))
     value = amount_of(raw)
     if value is None:
         return None
     marker = marker_of(raw)
+    if raw.startswith("+"):
+        return abs(value)  # "+ ₹1,000.00": money back onto the card or into the account
     if marker == "cr":
         return abs(value)
     if marker == "dr":
@@ -275,8 +295,19 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
             continue
         cells = cols.cells(line)
         when = parse_date(_text(cells.get("date")), t.date_formats)
+        spill = ""
+        day_words = cells.get("date") or []
+        if when is None and len(day_words) > 1:
+            # The date, then a word that strayed into its column (a mode like "UPI").
+            when = parse_date(day_words[0].text, t.date_formats)
+            if when is not None:
+                spill = " ".join(
+                    w.text
+                    for w in day_words[1:]
+                    if not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", w.text)
+                )
         amount = _amount(t, cells) if when else None
-        balance = amount_of(_text(cells.get("balance")))
+        balance = amount_of(_amount_text(cells.get("balance")))
         lowered = norm(line.text)
         if when is not None and amount is not None and not _contains(lowered, t.opening_rows):
             if len(out.rows) >= MAX_ROWS:
@@ -287,7 +318,7 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
                     n=len(out.rows) + 1,
                     posted_on=when,
                     amount_paise=amount,
-                    description=_text(cells.get("desc")).strip(),
+                    description=" ".join(filter(None, (spill, _text(cells.get("desc")).strip()))),
                     reference=ref[:100] if ref else None,
                     balance_paise=balance,
                 )
@@ -354,7 +385,7 @@ def _value_right(line: Line, end: int, want_date: bool) -> str | None:
             if parse_date(cand):
                 return cand
         return None
-    first = rest[0].lstrip("₹`")
+    first = _RUPEE_PREFIX.sub("", rest[0])
     if not is_amount(first):
         return None
     if len(rest) > 1 and _token(rest[1]) in ("cr", "dr", "c", "d"):
@@ -366,16 +397,16 @@ def _value_below(
     lines: Sequence[Line], i: int, x0: float, x1: float, skip: set[int], want_date: bool
 ) -> str | None:
     line = lines[i]
-    for j in range(i + 1, min(i + 4, len(lines))):
+    for j in range(i + 1, min(i + 7, len(lines))):
         below = lines[j]
         if below.page != line.page or below.top - line.top > 36:
             break
         if j in skip:
             continue
         ws = [w for w in below.words if x0 - 18 <= w.center <= x1 + 18]
-        if not ws:
-            continue
-        text = " ".join(w.text.lstrip("₹`") for w in ws if _token(w.text) not in _FILLERS)
+        if not any(ch.isdigit() for w in ws for ch in w.text):
+            continue  # nothing here, or the label carrying on: "(Current Billing Cycle)"
+        text = " ".join(_RUPEE_PREFIX.sub("", w.text) for w in ws if _token(w.text) not in _FILLERS)
         if want_date:
             return text if parse_date(text) else None
         return text if amount_of(text) is not None else None

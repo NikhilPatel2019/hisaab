@@ -276,3 +276,12 @@ def test_a_single_row_statement_still_reads() -> None:
     for fmt in BANK_FORMATS:
         s = read(fmt, spec)
         assert [r.amount_paise for r in s.rows] == [100_000] and check(s).ok, fmt
+
+
+def test_a_date_run_into_the_next_word_still_starts_a_row() -> None:
+    # Seen in a real ICICI statement: the date and the mode with no space between them.
+    fmt = "icici-savings"
+    spec = replace(november_bank(), glued=True)
+    s = read(fmt, spec)
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [(t.on, t.amount) for t in spec.txns]
+    assert check(s).ok

@@ -166,6 +166,8 @@ class Spec:
     alter: Callable[[list[Printed]], list[Printed]] | None = None
     # Change summary figures as printed, e.g. {"closing": 1}.
     alter_facts: dict[str, int] = field(default_factory=dict)
+    # Print the date run into the next column's word, with no gap ("02-11-2026UPI").
+    glued: bool = False
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -417,6 +419,11 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             }[what]
             if value:
                 page.append(Item(x, top, value, align))
+        if spec.glued:
+            # The first row's date and mode come out as one word, as in ICICI's statements.
+            day = next(i for i in reversed(page) if i.text == _fmt(r.on, lay.date_fmt))
+            page.remove(day)
+            page.append(Item(day.x, top, day.text + "UPI"))
         top += 11
         desc_x = next(x for _t, x, _a, w in lay.cols if w == "desc")
         for extra in lines[1:]:
