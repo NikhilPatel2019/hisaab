@@ -112,6 +112,52 @@ def _out(db: Session, si: StatementImport) -> StatementOut:
     )
 
 
+class FoundAccount(BaseModel):
+    account_id: int
+    name: str
+    institution: str | None
+    kind: str
+    statements: int = Field(description="Statements filed under it.")
+    waiting: int = Field(description="Of those, how many still need you or aren't posted yet.")
+
+
+class FoundAccounts(BaseModel):
+    accounts: list[FoundAccount]
+    banks: int
+    unfiled: int = Field(description="Statements read but not filed under any account yet.")
+
+
+@router.get("/statements/found-accounts")
+def found_accounts(db: Db) -> FoundAccounts:
+    """The accounts the statements themselves identified, and what was filed under each."""
+    found = db.scalars(
+        select(Account)
+        .where(Account.external_key.like("stmt:%"), Account.archived.is_(False))
+        .order_by(Account.institution, Account.kind, Account.name)
+    ).all()
+    out: list[FoundAccount] = []
+    for a in found:
+        statuses = list(
+            db.scalars(select(StatementImport.status).where(StatementImport.account_id == a.id))
+        )
+        out.append(
+            FoundAccount(
+                account_id=a.id,
+                name=a.name,
+                institution=a.institution,
+                kind=a.kind,
+                statements=len(statuses),
+                waiting=sum(1 for st in statuses if st != "posted"),
+            )
+        )
+    unfiled = len(
+        db.scalars(select(StatementImport.id).where(StatementImport.account_id.is_(None))).all()
+    )
+    return FoundAccounts(
+        accounts=out, banks=len({a.institution for a in found if a.institution}), unfiled=unfiled
+    )
+
+
 @router.get("/statements")
 def list_statements(
     db: Db,

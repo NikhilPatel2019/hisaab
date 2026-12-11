@@ -552,6 +552,12 @@ def test_two_cards_of_one_bank_make_two_accounts(logged_in: TestClient) -> None:
     assert one["account_id"] != two["account_id"]
     names = sorted(a["name"] for a in accounts_of(c))
     assert names == ["HDFC Card ··1111", "HDFC Card ··2222"]
+    found = c.get("/api/statements/found-accounts").json()
+    assert found["banks"] == 1 and found["unfiled"] == 0
+    assert [(a["name"], a["statements"]) for a in found["accounts"]] == [
+        ("HDFC Card ··1111", 1),
+        ("HDFC Card ··2222", 1),
+    ]
     assert {a["kind"] for a in accounts_of(c)} == {"credit_card"}
 
 
