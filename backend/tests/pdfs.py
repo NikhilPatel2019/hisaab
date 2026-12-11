@@ -75,6 +75,7 @@ def cas(month: int, year: int = 2025) -> list[str]:
     return [
         "CONSOLIDATED ACCOUNT STATEMENT",
         "Central Depository Services (India) Limited",
+        "CAS ID: SAMPLE0001",
         f"for the period 01-{month:02d}-{year} to 28-{month:02d}-{year}",
         "Sample Holder - fictional",
     ]

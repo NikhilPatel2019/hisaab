@@ -234,3 +234,43 @@ def test_masks_and_known_senders() -> None:
     assert is_known_sender("Statements <estatement@mail.hdfcbank.net>")
     assert not is_known_sender("offers@shop.example")
     assert is_known_sender("offers@shop.example", ["shop.example"])
+
+
+@pytest.mark.parametrize(
+    ("lines", "sender", "kind"),
+    [
+        # A registrar's consolidated statement carries its watermark code.
+        (
+            ["CAMSCASWS-000123", "Consolidated Account Statement"],
+            "donotreply@camsonline.com",
+            "cas",
+        ),
+        (["KFINCASWS-000456", "Consolidated Account Statement"], "samplecas@kfintech.com", "cas"),
+        (["NSDL Consolidated Account Statement", "Sample Period"], "nsdl-cas@nsdl.co.in", "cas"),
+        (
+            ["Central Depository Services (India) Limited", "CAS ID: SAMPLE01"],
+            "ecas@cdslstatement.com",
+            "cas",
+        ),
+        # A fund's own account statement after a purchase or SIP, from the same registrars.
+        (["Sample Mutual Fund", "Account Statement", "SIP purchase"], "a@camsonline.com", "other"),
+        (["Statement of Account", "Sample Fund SIP"], "b@kfintech.com", "other"),
+        # A depository's other mail.
+        (["Sample notice about your demat account"], "info@nsdl.co.in", "other"),
+        # A broker's own holding statement calls itself consolidated, but isn't a CAS.
+        (
+            ["Consolidated Account Statement", "Holding Statement", "DP ID 12081600"],
+            "statements@zerodha.com",
+            "broker",
+        ),
+    ],
+)
+def test_only_a_real_consolidated_statement_is_filed_as_cas(
+    lines: list[str], sender: str, kind: str
+) -> None:
+    assert classify(text=_text(lines), sender=sender, filename="statement.pdf").kind == kind
+
+
+def test_a_locked_file_from_a_registrar_is_taken_for_a_cas_until_it_opens() -> None:
+    c = classify(text=None, sender="donotreply@camsonline.com", filename="statement.pdf")
+    assert c.kind == "cas"
