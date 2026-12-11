@@ -70,6 +70,17 @@ def test_find_number_takes_a_grouped_card_number_but_not_a_word_after_the_number
     assert find_number(bank, set(), "bank") == "12345678901"
 
 
+def test_a_masked_card_number_in_a_side_panel_counts_but_not_one_in_a_row() -> None:
+    lines = [
+        _line(40, 1, "SAMPLE", "CARD"),
+        _line(100, 1, "Date", "Details", "Amount"),  # the table starts here
+        _line(114, 1, "4100XXXXXXXX1234", "02/11/26", "SHOP", "1,000.00"),  # a row
+        _line(128, 1, "4567XXXXXXXX9876"),  # the side panel, beside the table
+    ]
+    assert find_number(lines, {1, 2}, "card") == "4567XXXXXXXX9876"
+    assert find_number(lines[:3], {1, 2}, "card") is None
+
+
 def _card(**kw: Any) -> Statement:
     base: dict[str, Any] = {
         "kind": "card",

@@ -66,7 +66,10 @@ def find_number(lines: Sequence[Line], skip: set[int], kind: str) -> str | None:
                 if number:
                     return number
     if kind == "card":
-        for line in header:
+        # Masked in the middle, it can't be taken for anything else: it may sit in a side panel
+        # beside the table, but never in the table's own rows.
+        beside = [line for i, line in enumerate(lines) if line.page == 1 and i not in skip]
+        for line in beside:
             for w in line.words:
                 if _MASKED_CARD.match(w.text):
                     return _clean(w.text)
