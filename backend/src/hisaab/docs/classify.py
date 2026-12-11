@@ -300,6 +300,11 @@ _KIND_FOR_ACCOUNT = {
 }
 
 
+def account_kinds_for(kind: str) -> tuple[str, ...]:
+    """The kinds of account a document of this kind can belong to."""
+    return _KIND_FOR_ACCOUNT.get(kind, ())
+
+
 def match_account(
     kind: str, text: str | None, institution: str | None, accounts: Sequence[Account]
 ) -> int | None:
