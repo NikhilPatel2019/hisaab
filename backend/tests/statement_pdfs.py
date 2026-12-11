@@ -168,6 +168,8 @@ class Spec:
     alter_facts: dict[str, int] = field(default_factory=dict)
     # Print the date run into the next column's word, with no gap ("02-11-2026UPI").
     glued: bool = False
+    # False: the header prints no account or card number (only the holder's name and dates).
+    number: bool = True
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -383,6 +385,8 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
         page, top = [], 40.0
         if first:
             for line in lay.letterhead(spec):
+                if not spec.number and spec.mask in line:
+                    continue
                 page.append(Item(30, top, line))
                 top += 13
             top += 8
@@ -619,7 +623,7 @@ def card_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
     rows = spec.alter(rows) if spec.alter else rows
     box = _box(spec, [Printed(t.on, t.desc, t.amount, t.ref) for t in spec.txns])
     pages: list[list[Item]] = []
-    page: list[Item] = lay.head(spec, box)
+    page: list[Item] = [i for i in lay.head(spec, box) if spec.number or spec.mask not in i.text]
     top = max(i.top for i in page) + 30
 
     def header() -> None:

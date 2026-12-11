@@ -115,7 +115,7 @@ def shape(c: TestClient, account_id: int) -> tuple[Counter[int], int]:
 # --- from the Postbox to the ledger ----------------------------------------------------------
 
 
-def test_first_statement_asks_for_its_account_and_the_next_one_posts_itself(
+def test_first_statement_finds_its_account_and_the_next_one_posts_into_it(
     logged_in: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
@@ -124,22 +124,16 @@ def test_first_statement_asks_for_its_account_and_the_next_one_posts_itself(
     nov = november_bank()
     doc = upload(c, "nov.pdf", statement_pdf("hdfc-savings", nov))
     assert doc["status"] == "filed"
-    si = read(c, doc["document_id"])
-    assert si["status"] == "needs_account" and si["format"] == "hdfc-savings"
-    assert si["rows_found"] == 14 and si["mask"] == "4321"
-    needs = c.get("/api/sync").json()["needs_you"]
-    assert any(n["kind"] == "statement_needs_account" for n in needs), needs
-
-    r = c.post(
-        f"/api/statements/{si['id']}/account",
-        json={"create": {"name": "Salary"}},
-        headers=CSRF,
-    )
-    assert r.status_code == 200, r.text
-    posted = r.json()
+    # The account number in the header is enough: the account is made, and the statement,
+    # which adds up, is posted into it.
+    posted = read(c, doc["document_id"])
+    assert posted["format"] == "hdfc-savings" and posted["mask"] == "4321"
     assert posted["status"] == "posted" and posted["rows_added"] == 14
+    si = posted
     acct = posted["account_id"]
-    assert c.get(f"/api/accounts/{acct}").json()["mask"] == "4321"
+    made = c.get(f"/api/accounts/{acct}").json()
+    assert made["mask"] == "4321" and made["kind"] == "bank"
+    assert made["name"] == "HDFC Account ··4321" and made["institution"] == "HDFC Bank"
     closing = nov.opening + sum(t.amount for t in nov.txns)
     assert balance(c, acct) == closing
     assert posted["statement_balance_paise"] == posted["ledger_balance_paise"] == closing
@@ -504,16 +498,101 @@ def test_a_card_number_in_a_narration_doesnt_file_the_statement_under_the_card(
     card = account(c, "Rewards card", kind="credit_card", mask="9876")
     doc = upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))
     si = read(c, doc["document_id"])
-    assert si["status"] == "needs_account" and si["account_id"] is None, si
+    assert si["account_id"] not in (None, card), si
     assert ledger(c, card) == []
-    assert c.get(f"/api/documents/{doc['document_id']}").json()["account_id"] is None
+    found = c.get(f"/api/accounts/{si['account_id']}").json()
+    assert found["kind"] == "bank" and found["mask"] == "4321"
 
-    # An account with other last 4 digits isn't taken either.
+    # Undone and read again with an account with other last 4 digits: that isn't taken either.
+    c.delete(f"/api/statements/{si['id']}/import", headers=CSRF)
     account(c, "Old savings", mask="1111")
-    assert read(c, doc["document_id"])["status"] == "needs_account"
+    again = read(c, doc["document_id"])
+    assert again["account_id"] == found["id"]
 
     # Filing it by hand is always respected.
+    c.delete(f"/api/statements/{again['id']}/import", headers=CSRF)
     salary = account(c, "Salary")
     c.patch(f"/api/documents/{doc['document_id']}", json={"account_id": salary}, headers=CSRF)
     si = read(c, doc["document_id"])
     assert si["status"] == "posted" and si["account_id"] == salary
+
+
+# --- accounts found from the statements themselves ---------------------------------------------
+
+
+def accounts_of(c: TestClient) -> list[dict[str, Any]]:
+    return [a for a in c.get("/api/accounts").json() if a["kind"] in ("bank", "credit_card")]
+
+
+def test_two_statements_of_one_account_make_one_account(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    a = read(
+        c, upload(c, "nov.pdf", statement_pdf("icici-savings", november_bank()))["document_id"]
+    )
+    b = read(
+        c, upload(c, "dec.pdf", statement_pdf("icici-savings", december_bank()))["document_id"]
+    )
+    assert a["account_id"] == b["account_id"] is not None
+    assert a["status"] == b["status"] == "waiting"  # filed, not posted: posting is off
+    [made] = accounts_of(c)
+    assert made["name"] == "ICICI Savings ··4321" and made["institution"] == "ICICI Bank"
+
+
+def test_two_cards_of_one_bank_make_two_accounts(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    one = read(
+        c, upload(c, "a.pdf", statement_pdf("hdfc-card", november_card("1111")))["document_id"]
+    )
+    two = read(
+        c, upload(c, "b.pdf", statement_pdf("hdfc-card", november_card("2222")))["document_id"]
+    )
+    assert None not in (one["account_id"], two["account_id"])
+    assert one["account_id"] != two["account_id"]
+    names = sorted(a["name"] for a in accounts_of(c))
+    assert names == ["HDFC Card ··1111", "HDFC Card ··2222"]
+    assert {a["kind"] for a in accounts_of(c)} == {"credit_card"}
+
+
+def test_an_account_you_made_is_found_by_its_last_four_digits(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    mine = account(c, "Salary (from CSV)", mask="4321")
+    si = read(
+        c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))["document_id"]
+    )
+    assert si["account_id"] == mine and len(accounts_of(c)) == 1
+    # It now knows the number too, so the next statement goes there whatever else changes.
+    si2 = read(
+        c, upload(c, "dec.pdf", statement_pdf("hdfc-savings", december_bank()))["document_id"]
+    )
+    assert si2["account_id"] == mine and len(accounts_of(c)) == 1
+
+
+def test_someone_elses_statement_waits_for_you(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c)
+    r = c.put("/api/statement-passwords/facts", json={"name": "Asha Verma"}, headers=CSRF)
+    assert r.status_code == 200, r.text
+    si = read(
+        c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))["document_id"]
+    )
+    assert si["status"] == "needs_account" and si["account_id"] is None
+    assert "someone else's name" in si["message"]
+    assert accounts_of(c) == []
+    needs = c.get("/api/sync").json()["needs_you"]
+    assert any(n["kind"] == "statement_needs_account" for n in needs), needs
+
+    # Your own name, written another way, is yours: initials and order don't matter.
+    c.put("/api/statement-passwords/facts", json={"name": "Sample Person"}, headers=CSRF)
+    assert read(c, si["document_id"])["account_id"] is not None
+
+
+def test_no_number_printed_still_asks(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c)
+    spec = replace(november_bank(), number=False)
+    si = read(c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", spec))["document_id"])
+    assert si["status"] == "needs_account" and si["account_id"] is None
+    assert accounts_of(c) == []

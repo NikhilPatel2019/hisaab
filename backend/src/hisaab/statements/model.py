@@ -123,6 +123,9 @@ class Statement:
     due_date: date | None = None
     credit_limit_paise: int | None = None
     layout: Layout = field(default_factory=Layout)
+    # Read from the header to tell whose account this is. Kept in memory only, never stored.
+    number: str | None = field(default=None, repr=False)
+    header: str = field(default="", repr=False)
 
     @property
     def first_date(self) -> date | None:

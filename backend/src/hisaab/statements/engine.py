@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from hisaab.docs.classify import find_masks, find_period
+from hisaab.statements.identity import find_number, header_text
 from hisaab.statements.model import (
     DATE_FORMATS,
     Kind,
@@ -455,7 +456,8 @@ def build(t: Template, pages: Pages) -> Statement:
         raise StatementError("Couldn't find the transactions table.")
     facts = read_facts(t.facts, pages.lines, table.used)
     first_page = " ".join(line.text for line in pages.lines if line.page == 1)
-    masks = find_masks(first_page)
+    number = find_number(pages.lines, table.used, t.kind)
+    masks = [number[-4:]] if number else find_masks(first_page)
     start, end = find_period(first_page)
     s = Statement(
         kind=t.kind,
@@ -467,6 +469,8 @@ def build(t: Template, pages: Pages) -> Statement:
         period_start=start,
         period_end=end,
         layout=table.layout,
+        number=number,
+        header=header_text(pages.lines, table.used),
     )
     if t.kind == "bank":
         s.opening_paise = amount_of(facts["opening"]) if "opening" in facts else table.opening
