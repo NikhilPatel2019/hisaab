@@ -381,8 +381,8 @@ class TxnPatch(_Patch):
     payee: str | None = Field(default=None, max_length=200)
     category_id: int | None = None
     notes: str | None = None
-    make_rule: bool = Field(
-        default=False,
+    make_rule: bool | None = Field(
+        default=None,
         description="Also sort the other rows from this payee, and future ones, the same way.",
     )
 

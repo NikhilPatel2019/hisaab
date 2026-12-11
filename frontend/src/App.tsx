@@ -9,6 +9,7 @@ import { Invest } from "./pages/Invest";
 import { Postbox } from "./pages/Postbox";
 import { Settings } from "./pages/Settings";
 import { Transactions } from "./pages/Transactions";
+import { Sort } from "./pages/Sort";
 import { Link, match, useLocation } from "./router";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 
@@ -176,6 +177,7 @@ function Shell({ toggle, onLogout }: { toggle: React.ReactNode; onLogout: () => 
   else if (path === "/accounts") page = <Accounts />;
   else if (accountMatch && /^\d+$/.test(accountMatch.id)) page = <AccountDetail id={Number(accountMatch.id)} />;
   else if (path === "/transactions") page = <Transactions />;
+  else if (path === "/sort") page = <Sort />;
   else if (path === "/import") page = <Import />;
   else if (path === "/postbox") page = <Postbox />;
   else if (path === "/invest") page = <Invest />;

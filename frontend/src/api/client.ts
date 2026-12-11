@@ -28,6 +28,11 @@ export type NeedItem = S["NeedItem"];
 export type Statement = S["StatementOut"];
 export type StatementDetail = S["StatementDetail"];
 export type Dues = S["Dues"];
+export type Rule = S["RuleOut"];
+export type RuleIn = S["RuleIn"];
+export type RuleTest = S["TestOut"];
+export type ApplyOut = S["ApplyOut"];
+export type UnsortedGroup = S["UnsortedGroup"];
 
 const csrf: Middleware = {
   onRequest({ request }) {

@@ -1,10 +1,10 @@
 import { type FormEvent, useEffect, useState } from "react";
 
-import { type Account, type Category, client, ok, type Txn } from "../api/client";
+import { type Account, type ApplyOut, type Category, client, ok, type Txn } from "../api/client";
 import { Amount, Chip, Drawer, ErrorBox, Field, Loading, PageHead } from "../components/ui";
 import { money, parseRupees, shortDate, todayISO } from "../format";
 import { useAsync } from "../hooks";
-import { navigate, useLocation } from "../router";
+import { Link, navigate, useLocation } from "../router";
 
 const KIND_LABEL: Record<string, string> = {
   expense: "Spending",
@@ -42,18 +42,147 @@ export function CategorySelect({
       style={{ color: value ? "var(--ink)" : "var(--warn-ink)" }}
     >
       <option value="">Not sorted yet</option>
-      {Object.entries(KIND_LABEL).map(([kind, label]) => (
-        <optgroup key={kind} label={label}>
-          {categories
-            .filter((c) => c.kind === kind)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+      {pickerGroups(categories, value).map(([label, list]) => (
+        <optgroup key={label} label={label}>
+          {list.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </optgroup>
       ))}
     </select>
+  );
+}
+
+/** The top level of spending categories, in the order reports use. */
+export const GROUP_ORDER = ["Food", "Home", "Bills", "Transport", "Shopping", "Health", "Lifestyle", "Family", "Money", "Other"];
+
+/** Picker sections: spending by group, then income, transfers and investing. Hidden categories
+ * stay out, except the one a row already has. */
+export function pickerGroups(categories: Category[], value?: number | null): [string, Category[]][] {
+  const shown = categories.filter((c) => !c.hidden || c.id === value);
+  const out: [string, Category[]][] = [];
+  const spend = shown.filter((c) => c.kind === "expense");
+  const groups = [...GROUP_ORDER, ...new Set(spend.map((c) => c.group_name ?? "Other").filter((g) => !GROUP_ORDER.includes(g)))];
+  for (const g of groups) {
+    const list = spend.filter((c) => (c.group_name ?? "Other") === g);
+    if (list.length) out.push([`Spending · ${g}`, list]);
+  }
+  for (const kind of ["income", "transfer", "investment"]) {
+    const list = shown.filter((c) => c.kind === kind);
+    if (list.length) out.push([KIND_LABEL[kind], list]);
+  }
+  return out;
+}
+
+/** "Groceries +32 · Food delivery −4" */
+export function deltaText(r: ApplyOut): string {
+  return r.deltas.map((d) => `${d.category} ${d.delta > 0 ? "+" : "−"}${Math.abs(d.delta)}`).join(" · ");
+}
+
+/** "Re-run category rules": shows what would change, and changes it only when you say so. */
+export function RerunRules({ onDone, label = "Re-run category rules" }: { onDone?: () => void; label?: string }) {
+  const [preview, setPreview] = useState<ApplyOut | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function look() {
+    setErr(null);
+    setDone(null);
+    setBusy(true);
+    try {
+      setPreview(await ok(client.POST("/api/rules/apply", { params: { query: { dry_run: true } } })));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function apply() {
+    setBusy(true);
+    try {
+      const r = await ok(client.POST("/api/rules/apply", { params: { query: { dry_run: false } } }));
+      setPreview(null);
+      setDone(r.changed ? `${r.changed} row${r.changed === 1 ? "" : "s"} changed.` : "Nothing needed changing.");
+      onDone?.();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btns" disabled={busy} onClick={look}>
+        {busy && !preview ? "Checking…" : label}
+      </button>
+      {(err || done) && (
+        <Chip tone={err ? "down" : "acc"} style={{ alignSelf: "center" }}>
+          <span role="status">{err ?? done}</span>
+        </Chip>
+      )}
+      {preview && (
+        <Drawer title="Re-run category rules" onClose={() => setPreview(null)}>
+          <div className="stack">
+            <p className="body" style={{ margin: 0 }}>
+              Rows you sorted yourself are never changed. Of the {preview.checked} rows the rules look after:
+            </p>
+            {preview.changed === 0 && preview.rule_changes === 0 ? (
+              <Chip tone="acc" style={{ alignSelf: "flex-start" }}>
+                Nothing would change.
+              </Chip>
+            ) : (
+              <ul className="body" style={{ margin: 0, paddingLeft: 18 }}>
+                <li>
+                  {preview.changed} row{preview.changed === 1 ? "" : "s"} would change category
+                </li>
+                {preview.deltas.map((d) => (
+                  <li key={d.category}>
+                    {d.category} <strong className="n">{d.delta > 0 ? `+${d.delta}` : `−${Math.abs(d.delta)}`}</strong>
+                  </li>
+                ))}
+                {preview.rule_changes > 0 && (
+                  <li>
+                    {preview.rule_changes} row{preview.rule_changes === 1 ? "" : "s"} keep their category but change rule
+                  </li>
+                )}
+                {preview.pairs > 0 && (
+                  <li>
+                    {preview.pairs} new transfer pair{preview.pairs === 1 ? "" : "s"}
+                  </li>
+                )}
+              </ul>
+            )}
+            <span className="sub">
+              Afterwards {preview.sorted} sorted, {preview.unsorted} not sorted yet.
+            </span>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <button type="button" className="btns" onClick={() => setPreview(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btnp" disabled={busy || (preview.changed === 0 && preview.rule_changes === 0 && preview.pairs === 0)} onClick={apply}>
+                {busy ? "Applying…" : "Apply these changes"}
+              </button>
+            </div>
+          </div>
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+/** Why a row has its category, in a few words under the picker. */
+export function WhyTag({ t }: { t: Txn }) {
+  if (!t.why) return null;
+  const tone = t.category_source === "manual" ? "var(--ink2)" : t.category_source === "transfer" ? "var(--acc-ink)" : "var(--ink3)";
+  return (
+    <div className="sub" style={{ fontSize: 11, marginTop: 3, color: tone, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 220 }} title={t.why}>
+      {t.category_source === "manual" ? "Set by you" : t.why}
+    </div>
   );
 }
 
@@ -69,6 +198,9 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
   const [limit, setLimit] = useState(PAGE);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [adding, setAdding] = useState(query.get("new") === "1");
+  // After a category change: "also the other N from this payee?"
+  const [prompt, setPrompt] = useState<{ txn: Txn; n: number } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 250);
@@ -96,9 +228,30 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
   );
 
   async function setTxnCategory(t: Txn, id: number | null) {
-    await ok(client.PATCH("/api/transactions/{txn_id}", { params: { path: { txn_id: t.id } }, body: { category_id: id } }));
+    setFlash(null);
+    const r = await ok(client.PATCH("/api/transactions/{txn_id}", { params: { path: { txn_id: t.id } }, body: { category_id: id } }));
+    setPrompt(r.others_same_payee ? { txn: r, n: r.others_same_payee } : null);
     page.reload();
     onChanged?.();
+  }
+
+  async function alsoTheOthers() {
+    if (!prompt) return;
+    const { txn } = prompt;
+    setPrompt(null);
+    try {
+      const r = await ok(
+        client.PATCH("/api/transactions/{txn_id}", {
+          params: { path: { txn_id: txn.id } },
+          body: { category_id: txn.category_id, make_rule: true },
+        }),
+      );
+      setFlash(`Sorted ${r.learned ?? 0} more as ${txn.category}, and made a rule for new ones. Change it in Settings → Rules.`);
+      page.reload();
+      onChanged?.();
+    } catch (e) {
+      setFlash(e instanceof Error ? e.message : String(e));
+    }
   }
 
   const txnAccounts = (accounts.data ?? []).filter((a) => a.tracking === "transactions");
@@ -152,6 +305,25 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
         </button>
       </div>
 
+      {prompt && (
+        <div className="card" role="status" style={{ background: "var(--acc-tint)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 16px" }}>
+          <span className="body" style={{ flex: "1 1 260px" }}>
+            Also sort the other {prompt.n} from <strong>{prompt.txn.payee || "this payee"}</strong> as <strong>{prompt.txn.category}</strong>, and future
+            ones?
+          </span>
+          <button type="button" className="btnp" onClick={alsoTheOthers}>
+            Yes, all {prompt.n + 1}
+          </button>
+          <button type="button" className="btns" onClick={() => setPrompt(null)}>
+            Just this one
+          </button>
+        </div>
+      )}
+      {flash && (
+        <Chip tone="acc" style={{ alignSelf: "flex-start" }}>
+          <span role="status">{flash}</span>
+        </Chip>
+      )}
       {page.error && <ErrorBox message={page.error} onRetry={page.reload} />}
       {!page.data ? (
         <Loading />
@@ -195,6 +367,7 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
                       )}
                       <td onClick={(e) => e.stopPropagation()}>
                         <CategorySelect small categories={cats.data ?? []} value={t.category_id} onChange={(id) => setTxnCategory(t, id)} label={`Category for ${t.payee || t.description}`} />
+                        <WhyTag t={t} />
                       </td>
                       <td className="num">
                         <Amount paise={t.amount_paise} />
@@ -230,6 +403,11 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
             page.reload();
             onChanged?.();
           }}
+          onUnpaired={() => {
+            setEditing(null);
+            page.reload();
+            onChanged?.();
+          }}
         />
       )}
     </section>
@@ -243,6 +421,7 @@ function TxnForm({
   defaultAccount,
   onClose,
   onSaved,
+  onUnpaired,
 }: {
   existing?: Txn;
   accounts: Account[];
@@ -250,6 +429,7 @@ function TxnForm({
   defaultAccount?: number;
   onClose: () => void;
   onSaved: () => void;
+  onUnpaired?: () => void;
 }) {
   const [accountId, setAccountId] = useState<number | null>(existing?.account_id ?? defaultAccount ?? accounts[0]?.id ?? null);
   const [postedOn, setPostedOn] = useState(existing?.posted_on ?? todayISO());
@@ -288,6 +468,16 @@ function TxnForm({
     }
   }
 
+  async function unpair() {
+    if (!existing) return;
+    try {
+      await ok(client.DELETE("/api/transactions/{txn_id}/pair", { params: { path: { txn_id: existing.id } } }));
+      onUnpaired?.();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function remove() {
     if (!existing || !window.confirm("Delete this transaction?")) return;
     await ok(client.DELETE("/api/transactions/{txn_id}", { params: { path: { txn_id: existing.id } } }));
@@ -311,6 +501,21 @@ function TxnForm({
           </Field>
         )}
         {existing && <span className="sub">{existing.account} · from {existing.source === "csv" ? "a CSV import" : existing.source}</span>}
+        {existing?.why && (
+          <div className="sub" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span>
+              Category: {existing.category_source === "manual" ? "set by you, rules never change it" : existing.why}
+            </span>
+          </div>
+        )}
+        {existing?.transfer_peer_id && (
+          <div className="sub" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span>Paired with a {existing.amount_paise < 0 ? "credit in" : "debit in"} {existing.peer_account ?? "another account"}.</span>
+            <button type="button" className="btns" style={{ minHeight: 30, padding: "4px 10px" }} onClick={unpair}>
+              Not a transfer: unpair
+            </button>
+          </div>
+        )}
         <div className="seg" role="group" aria-label="Direction" style={{ alignSelf: "flex-start" }}>
           <button type="button" aria-pressed={direction === "out"} onClick={() => setDirection("out")}>
             Money out
@@ -350,10 +555,22 @@ function TxnForm({
 }
 
 export function Transactions() {
+  const [tick, setTick] = useState(0);
   return (
     <>
-      <PageHead title="Transactions" sub="Everything from every transaction-tracked account. Click a row to edit it." />
-      <TxnTable />
+      <PageHead
+        title="Transactions"
+        sub="Everything from every transaction-tracked account. Click a row to edit it."
+        actions={
+          <>
+            <Link href="/sort" className="btns">
+              Sort by payee
+            </Link>
+            <RerunRules onDone={() => setTick((t) => t + 1)} />
+          </>
+        }
+      />
+      <TxnTable key={tick} />
     </>
   );
 }

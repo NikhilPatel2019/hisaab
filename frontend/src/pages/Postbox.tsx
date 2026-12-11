@@ -89,6 +89,25 @@ export function Postbox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncing === null]);
 
+  const [refiling, setRefiling] = useState(false);
+  /** Run the filing rules again over every document (not the category rules for transactions). */
+  async function refile() {
+    setNote(null);
+    setRefiling(true);
+    try {
+      const r = await ok(client.POST("/api/documents/reprocess"));
+      const parts = [`Checked ${r.checked} file${r.checked === 1 ? "" : "s"}`];
+      if (r.unlocked) parts.push(`${r.unlocked} unlocked`);
+      parts.push(r.changed ? `${r.changed} filed differently` : "nothing changed");
+      setNote({ text: parts.join(" · "), tone: "acc" });
+      reloadAll();
+    } catch (e) {
+      setNote({ text: e instanceof Error ? e.message : String(e), tone: "down" });
+    } finally {
+      setRefiling(false);
+    }
+  }
+
   async function syncNow() {
     setNote(null);
     try {
@@ -177,6 +196,11 @@ export function Postbox() {
         actions={
           <>
             {uploadButton}
+            {s.kept > 0 && (
+              <button type="button" className="btns" disabled={refiling} onClick={refile} title="File every document again with your filing rules">
+                {refiling ? "Filing…" : "Re-run filing rules"}
+              </button>
+            )}
             {enabled.length > 0 && (
               <button type="button" className="btnp" disabled={syncing !== null} onClick={syncNow}>
                 {syncing !== null ? "Syncing…" : "Sync now"}

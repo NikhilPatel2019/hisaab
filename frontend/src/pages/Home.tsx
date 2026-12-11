@@ -128,9 +128,9 @@ export function Home() {
           {d.top_categories.length === 0 && <p className="sub">No spending yet this month.</p>}
           {d.top_categories.map((c) => {
             const max = d.top_categories[0].spent_paise || 1;
-            const q = c.category_id === null || c.category_id === undefined ? "uncategorised=1" : `category=${c.category_id}`;
+            const unsorted = c.category_id === null || c.category_id === undefined;
             return (
-              <Link key={c.name} href={`/transactions?${q}`} className="row-link" style={{ gridTemplateColumns: "minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)" }}>
+              <Link key={c.name} href={unsorted ? "/sort" : `/transactions?category=${c.category_id}`} className="row-link" style={{ gridTemplateColumns: "minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)" }}>
                 <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <span style={{ fontSize: 14, fontWeight: 500 }}>{c.name}</span>
                   <span style={{ height: 6, borderRadius: 999, background: "var(--well)" }}>
@@ -215,9 +215,9 @@ function NeedsYou({ d, docs, sync }: { d: Dashboard; docs?: DocStats; sync?: Nee
     });
   if (d.uncategorised > 0)
     items.push({
-      href: "/transactions?uncategorised=1",
+      href: "/sort",
       title: `Sort ${d.uncategorised} transaction${d.uncategorised === 1 ? "" : "s"}`,
-      sub: "Pick a category once; rules arrive in a later version.",
+      sub: "Grouped by payee: one pick sorts every row from it, now and later.",
       tone: "acc",
     });
   for (const a of d.stale_accounts.slice(0, 3))

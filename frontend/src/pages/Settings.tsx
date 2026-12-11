@@ -5,6 +5,7 @@ import { client, ok } from "../api/client";
 import { Chip, ErrorBox, PageHead } from "../components/ui";
 import { useAsync } from "../hooks";
 import { Connections, StatementPasswords } from "./SettingsPostbox";
+import { CategoriesCard, RulesCard } from "./SettingsRules";
 import { Brokers, kiteReturnMessage, SyncCard } from "./SettingsSync";
 
 export function Settings({ onLogout }: { onLogout: () => void }) {
@@ -57,6 +58,8 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
         <Brokers initialMsg={kiteMsg} />
         <Connections />
         <StatementPasswords />
+        <RulesCard />
+        <CategoriesCard />
 
         <section className="card s6 stack" aria-labelledby="backup">
           <h2 id="backup" className="d h2">

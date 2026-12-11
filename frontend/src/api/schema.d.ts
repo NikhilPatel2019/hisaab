@@ -241,6 +241,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category */
+        patch: operations["update_category_api_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/categories/{category_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Category
+         * @description Move every row and rule of this category into another one, then remove this one.
+         */
+        post: operations["merge_category_api_categories__category_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors": {
         parameters: {
             query?: never;
@@ -705,6 +742,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rules
+         * @description Your rules in order, then the built-in ones in order.
+         */
+        get: operations["list_rules_api_rules_get"];
+        put?: never;
+        /**
+         * Create Rule
+         * @description A new rule goes to the top of your list. Rows aren't changed until you re-run the rules
+         *     (which shows what would change first).
+         */
+        post: operations["create_rule_api_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Rules
+         * @description Re-run the rules over every row not set by you. With dry_run (the default) nothing
+         *     changes: you see what would.
+         */
+        post: operations["apply_rules_api_rules_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder Rules */
+        post: operations["reorder_rules_api_rules_reorder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Rule
+         * @description Which of your rows a draft rule matches. Nothing is saved.
+         */
+        post: operations["test_rule_api_rules_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Rule
+         * @description Rows it sorted keep their category until rules are re-run.
+         */
+        delete: operations["delete_rule_api_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Rule */
+        patch: operations["update_rule_api_rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/secrets": {
         parameters: {
             query?: never;
@@ -1038,6 +1179,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/sort-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sort Group
+         * @description Pick a category for every unsorted row from this payee, and make a rule for future ones.
+         */
+        post: operations["sort_group_api_transactions_sort_group_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/unsorted-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unsorted Groups
+         * @description Rows not sorted yet, grouped by payee (the same way round), biggest group first.
+         */
+        get: operations["unsorted_groups_api_transactions_unsorted_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions/{txn_id}": {
         parameters: {
             query?: never;
@@ -1052,8 +1233,37 @@ export interface paths {
         delete: operations["delete_transaction_api_transactions__txn_id__delete"];
         options?: never;
         head?: never;
-        /** Update Transaction */
+        /**
+         * Update Transaction
+         * @description A category you set is yours: no rule changes it. With make_rule, the other rows from
+         *     the same payee (the same way round) and future ones get it too, by a rule you can see.
+         */
         patch: operations["update_transaction_api_transactions__txn_id__patch"];
+        trace?: never;
+    };
+    "/api/transactions/{txn_id}/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Transactions
+         * @description These two rows are one transfer between your accounts.
+         */
+        post: operations["pair_transactions_api_transactions__txn_id__pair_post"];
+        /**
+         * Unpair Transactions
+         * @description Not a transfer after all: both halves are sorted by the rules again, and aren't paired
+         *     again by themselves.
+         */
+        delete: operations["unpair_transactions_api_transactions__txn_id__pair_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1144,6 +1354,27 @@ export interface components {
             notes?: string | null;
             /** Opening Balance Paise */
             opening_balance_paise?: number | null;
+        };
+        /** ApplyOut */
+        ApplyOut: {
+            /** Changed */
+            changed: number;
+            /** Checked */
+            checked: number;
+            /** Deltas */
+            deltas: components["schemas"]["Delta"][];
+            /** Dry Run */
+            dry_run: boolean;
+            /** Pairs */
+            pairs: number;
+            /** Rule Changes */
+            rule_changes: number;
+            /** Sorted */
+            sorted: number;
+            /** Text */
+            text: string;
+            /** Unsorted */
+            unsorted: number;
         };
         /** BalanceCheck */
         BalanceCheck: {
@@ -1270,6 +1501,8 @@ export interface components {
         };
         /** CategoryIn */
         CategoryIn: {
+            /** Group Name */
+            group_name?: string | null;
             /**
              * Kind
              * @enum {string}
@@ -1280,6 +1513,10 @@ export interface components {
         };
         /** CategoryOut */
         CategoryOut: {
+            /** Group Name */
+            group_name: string | null;
+            /** Hidden */
+            hidden: boolean;
             /** Id */
             id: number;
             /**
@@ -1291,6 +1528,19 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id: number | null;
+            /** Rules */
+            rules: number;
+            /** Transactions */
+            transactions: number;
+        };
+        /** CategoryPatch */
+        CategoryPatch: {
+            /** Group Name */
+            group_name?: string | null;
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** CategorySpend */
         CategorySpend: {
@@ -1431,6 +1681,13 @@ export interface components {
             last_month_paise: number | null;
             /** This Month Paise */
             this_month_paise: number | null;
+        };
+        /** Delta */
+        Delta: {
+            /** Category */
+            category: string;
+            /** Delta */
+            delta: number;
         };
         /** DemoRemoved */
         DemoRemoved: {
@@ -1996,6 +2253,11 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** MergeIn */
+        MergeIn: {
+            /** Into Id */
+            into_id: number;
+        };
         /** MixOut */
         MixOut: {
             /**
@@ -2041,6 +2303,11 @@ export interface components {
             kind?: ("bank" | "cash" | "wallet" | "deposit" | "investment" | "retirement" | "property" | "other_asset" | "credit_card" | "loan" | "other_liability") | null;
             /** Name */
             name: string;
+        };
+        /** PairIn */
+        PairIn: {
+            /** Other Id */
+            other_id: number;
         };
         /** PasswordBody */
         PasswordBody: {
@@ -2202,6 +2469,14 @@ export interface components {
              */
             posted_on: string;
         };
+        /** ReorderIn */
+        ReorderIn: {
+            /**
+             * Ids
+             * @description Every one of your rules, in the order you want them.
+             */
+            ids: number[];
+        };
         /** ReprocessResult */
         ReprocessResult: {
             /** Changed */
@@ -2210,6 +2485,105 @@ export interface components {
             checked: number;
             /** Unlocked */
             unlocked: number;
+        };
+        /** RuleIn */
+        RuleIn: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Category Id */
+            category_id: number;
+            /** Direction */
+            direction?: ("in" | "out") | null;
+            /**
+             * Field
+             * @default payee
+             * @enum {string}
+             */
+            field: "payee" | "narration" | "remark";
+            /** Max Paise */
+            max_paise?: number | null;
+            /** Min Paise */
+            min_paise?: number | null;
+            /**
+             * Op
+             * @default contains
+             * @enum {string}
+             */
+            op: "contains" | "starts" | "is" | "pattern";
+            /** Pattern */
+            pattern: string;
+            /** Set Payee */
+            set_payee?: string | null;
+        };
+        /** RuleOut */
+        RuleOut: {
+            /** Account Id */
+            account_id: number | null;
+            /** Builtin Key */
+            builtin_key: string | null;
+            /** Category */
+            category: string;
+            /** Category Id */
+            category_id: number;
+            /** Direction */
+            direction: ("in" | "out") | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Field */
+            field: string;
+            /** Hits */
+            hits: number;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Last Hit At */
+            last_hit_at: string | null;
+            /** Max Paise */
+            max_paise: number | null;
+            /** Min Paise */
+            min_paise: number | null;
+            /** Op */
+            op: string;
+            /** Pattern */
+            pattern: string;
+            /** Position */
+            position: number;
+            /**
+             * Rows
+             * @description Rows this rule sorts now.
+             */
+            rows: number;
+            /** Set Payee */
+            set_payee: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "user" | "learned" | "builtin";
+        };
+        /** RulePatch */
+        RulePatch: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Category Id */
+            category_id?: number | null;
+            /** Direction */
+            direction?: ("in" | "out") | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Field */
+            field?: ("payee" | "narration" | "remark") | null;
+            /** Max Paise */
+            max_paise?: number | null;
+            /** Min Paise */
+            min_paise?: number | null;
+            /** Op */
+            op?: ("contains" | "starts" | "is" | "pattern") | null;
+            /** Pattern */
+            pattern?: string | null;
+            /** Set Payee */
+            set_payee?: string | null;
         };
         /** RunnerState */
         RunnerState: {
@@ -2298,6 +2672,27 @@ export interface components {
             note: string | null;
             /** Source */
             source: string;
+        };
+        /** SortGroupIn */
+        SortGroupIn: {
+            /** Category Id */
+            category_id: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /** Payee Key */
+            payee_key: string;
+        };
+        /** SortGroupOut */
+        SortGroupOut: {
+            /** Rule */
+            rule: string;
+            /** Rule Id */
+            rule_id: number;
+            /** Sorted */
+            sorted: number;
         };
         /** StaleAccount */
         StaleAccount: {
@@ -2562,6 +2957,42 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /** TestOut */
+        TestOut: {
+            /** Matches */
+            matches: number;
+            /** Sample */
+            sample: components["schemas"]["TestRow"][];
+            /** Set By You */
+            set_by_you: number;
+            /** Would Change */
+            would_change: number;
+        };
+        /** TestRow */
+        TestRow: {
+            /** Account */
+            account: string;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Category */
+            category: string | null;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Payee */
+            payee: string | null;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /**
+             * Yours
+             * @description Set by you, so this rule won't change it.
+             */
+            yours: boolean;
+        };
         /** TxnIn */
         TxnIn: {
             /** Account Id */
@@ -2599,16 +3030,26 @@ export interface components {
             category_id: number | null;
             /** Category Kind */
             category_kind: ("expense" | "income" | "transfer" | "investment") | null;
+            /** Category Source */
+            category_source?: ("manual" | "rule" | "transfer") | null;
             /** Description */
             description: string;
             /** Id */
             id: number;
             /** Import Id */
             import_id: number | null;
+            /** Learned */
+            learned?: number | null;
             /** Notes */
             notes: string | null;
+            /** Others Same Payee */
+            others_same_payee?: number | null;
             /** Payee */
             payee: string | null;
+            /** Payee Key */
+            payee_key?: string | null;
+            /** Peer Account */
+            peer_account?: string | null;
             /**
              * Posted On
              * Format: date
@@ -2616,8 +3057,17 @@ export interface components {
             posted_on: string;
             /** Reference */
             reference: string | null;
+            /** Rule Id */
+            rule_id?: number | null;
             /** Source */
             source: string;
+            /** Transfer Peer Id */
+            transfer_peer_id?: number | null;
+            /**
+             * Why
+             * @description Why the row has its category.
+             */
+            why?: string | null;
         };
         /** TxnPage */
         TxnPage: {
@@ -2636,6 +3086,11 @@ export interface components {
             category_id?: number | null;
             /** Description */
             description?: string | null;
+            /**
+             * Make Rule
+             * @description Also sort the other rows from this payee, and future ones, the same way.
+             */
+            make_rule?: boolean | null;
             /** Notes */
             notes?: string | null;
             /** Payee */
@@ -2665,6 +3120,42 @@ export interface components {
             document: components["schemas"]["DocumentOut"];
             /** Opened */
             opened: boolean;
+        };
+        /** UnsortedGroup */
+        UnsortedGroup: {
+            /** Accounts */
+            accounts: string[];
+            /** Count */
+            count: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /**
+             * Last On
+             * Format: date
+             */
+            last_on: string;
+            /** Payee */
+            payee: string | null;
+            /** Payee Key */
+            payee_key: string;
+            /** Sample */
+            sample: string;
+            /** Total Paise */
+            total_paise: number;
+        };
+        /** UnsortedGroups */
+        UnsortedGroups: {
+            /** Groups */
+            groups: components["schemas"]["UnsortedGroup"][];
+            /** Groups Total */
+            groups_total: number;
+            /** Rows Total */
+            rows_total: number;
+            /** Rows Unsorted */
+            rows_unsorted: number;
         };
         /** UploadResult */
         UploadResult: {
@@ -3256,6 +3747,76 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_category_api_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_category_api_categories__category_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4217,6 +4778,220 @@ export interface operations {
             };
         };
     };
+    list_rules_api_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+        };
+    };
+    create_rule_api_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_rules_api_rules_apply_post: {
+        parameters: {
+            query?: {
+                dry_run?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_rules_api_rules_reorder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_rule_api_rules_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_rule_api_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_rule_api_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     secrets_index_api_secrets_get: {
         parameters: {
             query?: never;
@@ -4848,6 +5623,70 @@ export interface operations {
             };
         };
     };
+    sort_group_api_transactions_sort_group_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SortGroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SortGroupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsorted_groups_api_transactions_unsorted_groups_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsortedGroups"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_transaction_api_transactions__txn_id__delete: {
         parameters: {
             query?: never;
@@ -4891,6 +5730,72 @@ export interface operations {
                 "application/json": components["schemas"]["TxnPatch"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TxnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_transactions_api_transactions__txn_id__pair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txn_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TxnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpair_transactions_api_transactions__txn_id__pair_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txn_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
