@@ -136,6 +136,50 @@ class Category(Base):
     parent_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
     )
+    # A short top level for reports ("Food", "Home", …). Income, transfers and investments
+    # have none: their kind is their group.
+    group_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Hidden categories stay on old rows but drop out of pickers.
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+RULE_SOURCES = ("user", "learned", "builtin")
+RULE_FIELDS = ("payee", "narration", "remark")
+RULE_OPS = ("contains", "starts", "is", "pattern", "own_name")
+CATEGORY_SOURCES = ("manual", "rule", "transfer")
+
+
+class Rule(Base):
+    """'Rows like this go in that category.' One ordered list: your rules (made by hand or
+    learned from a correction) top to bottom, then the built-in ones. First match wins."""
+
+    __tablename__ = "rules"
+    __table_args__ = (UniqueConstraint("builtin_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(10))
+    # Stable id of a built-in rule, so an update of the pack finds it again (and leaves it off
+    # if you switched it off).
+    builtin_key: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    field: Mapped[str] = mapped_column(String(10))
+    op: Mapped[str] = mapped_column(String(10))
+    pattern: Mapped[str] = mapped_column(String(300))
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), nullable=True
+    )
+    direction: Mapped[str | None] = mapped_column(String(3), nullable=True)  # in | out
+    min_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    max_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
+    set_payee: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    hits: Mapped[int] = mapped_column(Integer, default=0)
+    last_hit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
 
 
 IMPORT_KINDS = ("csv", "statement")
@@ -169,6 +213,7 @@ class Transaction(Base):
         UniqueConstraint("account_id", "dedupe_hash"),
         Index("ix_transactions_account_posted", "account_id", "posted_on"),
         Index("ix_transactions_posted", "posted_on"),
+        Index("ix_transactions_payee_key", "payee_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -192,6 +237,20 @@ class Transaction(Base):
     confirmed_by: Mapped[int | None] = mapped_column(
         ForeignKey("statement_imports.id", ondelete="SET NULL"), nullable=True
     )
+    # Why the row has its category: "manual" (you; never changed by any rule), "rule" (rule_id
+    # says which), "transfer" (paired with transfer_peer_id), or null when not sorted yet.
+    category_source: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    rule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rules.id", ondelete="SET NULL"), nullable=True
+    )
+    # The other half of a transfer between two of your accounts. A row pointing at itself was
+    # unpaired by you: it isn't paired again by itself.
+    transfer_peer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True
+    )
+    # Lowercase letters of the clean payee, first 12: groups truncated variants of one payee.
+    payee_key: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    upi_remark: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
