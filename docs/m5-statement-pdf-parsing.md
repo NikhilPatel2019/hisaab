@@ -7,8 +7,8 @@ formats) and built on the `m5-statements` branch. This describes what shipped.
 
 - Templates for all eight formats (`backend/src/hisaab/statements/formats/`) and the generic reader.
   SBI Card's template lives in `sbi.py` next to SBI's savings template. Each is tested against made-up
-  look-alike PDFs; none has read a real statement yet, so every format is still "not yet" in
-  [statement-formats.md](statement-formats.md).
+  look-alike PDFs. ICICI savings, ICICI card, HDFC card and the generic reader (on Kotak savings) have
+  since read real statements: see [statement-formats.md](statement-formats.md).
 - `statement_imports` also keeps the statement's last 4 digits (`mask`), so the account picker can
   prefill it and the account learns its mask for next month.
 - One endpoint more than listed: `POST /api/statements/read` reads one filed statement now, without
@@ -20,6 +20,15 @@ formats) and built on the `m5-statements` branch. This describes what shipped.
 - CSV import uses the matcher too, but a CSV has no review step, so rows it is unsure about are
   **added** (and counted as "might already be there" in the preview) rather than held back. A statement
   with such rows still waits for you.
+- **Added after the first real statements (11 Dec 2026): accounts are found from the statements.**
+  The account or card number printed in a statement's header (first page, never the rows) is read and
+  kept only as its last 4 digits and a one-way hash in the account's `external_key`. A statement is
+  filed under the account with that key, else one with the same bank, kind and last 4 digits (which then
+  learns the key), else a new account is made, named like "ICICI Savings ··1234" or "HDFC Card ··5678".
+  If the name saved for statement passwords clearly isn't the holder's name on the statement, it isn't
+  filed: it waits under Needs you as being in someone else's name. With no number printed it still asks.
+  Posting by itself still needs the statement to pass the paisa check. The Postbox lists the accounts
+  found (`GET /api/statements/found-accounts`) and has an Ignored filter.
 - Remembering the account for next month uses a filing rule when the statement arrived by mail (sender
   domain + last 4 digits). For uploads, which have no sender, the account's last 4 digits do the same job.
 
