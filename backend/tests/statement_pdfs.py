@@ -9,6 +9,7 @@ amounts, wrapped narrations, headers repeated on every page.
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -166,6 +167,16 @@ class Spec:
     alter: Callable[[list[Printed]], list[Printed]] | None = None
     # Change summary figures as printed, e.g. {"closing": 1}.
     alter_facts: dict[str, int] = field(default_factory=dict)
+    # Print the date run into the next column's word, with no gap ("02-11-2026UPI").
+    glued: bool = False
+    # False: the header prints no account or card number (only the holder's name and dates).
+    number: bool = True
+    # True: summary box labels set over two short lines ("Opening" over "Balance").
+    stacked: bool = False
+    # True: a side panel's figure ("3.5%") printed left of each first-page row, at its height.
+    sidebar: bool = False
+    # A bank name to print in place of the layout's own: a bank hisaab has no template for.
+    issuer: str | None = None
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -380,7 +391,12 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             pages.append(page)
         page, top = [], 40.0
         if first:
-            for line in lay.letterhead(spec):
+            head = lay.letterhead(spec)
+            if spec.issuer:
+                head = [spec.issuer, *head[1:]]
+            for line in head:
+                if not spec.number and spec.mask in line:
+                    continue
                 page.append(Item(30, top, line))
                 top += 13
             top += 8
@@ -417,6 +433,11 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             }[what]
             if value:
                 page.append(Item(x, top, value, align))
+        if spec.glued:
+            # The first row's date and mode come out as one word, as in ICICI's statements.
+            day = next(i for i in reversed(page) if i.text == _fmt(r.on, lay.date_fmt))
+            page.remove(day)
+            page.append(Item(day.x, top, day.text + "UPI"))
         top += 11
         desc_x = next(x for _t, x, _a, w in lay.cols if w == "desc")
         for extra in lines[1:]:
@@ -482,16 +503,18 @@ def _hdfc_card_head(spec: Spec, b: dict[str, int]) -> list[Item]:
         Item(30, 108, f"Credit Limit {inr(b['limit'])}"),
         Item(250, 108, "Available Credit Limit 1,00,000.00"),
     ]
-    items += _summary_labels(
-        [
-            ("Opening Balance", 30, inr(b["previous"])),
-            ("Payment/Credits", 130, inr(b["payments"])),
-            ("Purchase/Debits", 230, inr(b["purchases"])),
-            ("Finance Charges", 330, inr(b["fees"])),
-            ("Total Dues", 430, inr(b["total"])),
-        ],
-        124,
-    )
+    box = [
+        ("Opening Balance", 30, inr(b["previous"])),
+        ("Payment/Credits", 130, inr(b["payments"])),
+        ("Purchase/Debits", 230, inr(b["purchases"])),
+        ("Finance Charges", 330, inr(b["fees"])),
+        ("Total Dues", 430, inr(b["total"])),
+    ]
+    if not spec.stacked:
+        return items + _summary_labels(box, 124)
+    for label, x, value in box:
+        head, tail = re.split(r"(?<=/)|\s", label, maxsplit=1)
+        items += [Item(x, 124, head), Item(x, 135, tail), Item(x, 150, value)]
     return items
 
 
@@ -612,7 +635,7 @@ def card_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
     rows = spec.alter(rows) if spec.alter else rows
     box = _box(spec, [Printed(t.on, t.desc, t.amount, t.ref) for t in spec.txns])
     pages: list[list[Item]] = []
-    page: list[Item] = lay.head(spec, box)
+    page: list[Item] = [i for i in lay.head(spec, box) if spec.number or spec.mask not in i.text]
     top = max(i.top for i in page) + 30
 
     def header() -> None:
@@ -642,6 +665,8 @@ def card_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             }[what]
             if value:
                 page.append(Item(x, top, value, align))
+        if spec.sidebar and not pages:
+            page.append(Item(2, top, "3.5%"))
         top += 14
         on_page += 1
     pages.append(page)

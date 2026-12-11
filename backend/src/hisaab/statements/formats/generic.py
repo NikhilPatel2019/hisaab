@@ -14,7 +14,7 @@ from hisaab.statements.engine import Col, Columns, Role, Template, find_header
 from hisaab.statements.model import Kind
 from hisaab.statements.words import Line
 
-VERSION = 1
+VERSION = 2
 
 VOCAB: tuple[tuple[Role, tuple[str, ...]], ...] = (
     ("value_date", ("value date", "value dt")),

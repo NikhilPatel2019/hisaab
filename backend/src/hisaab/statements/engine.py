@@ -13,9 +13,11 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 from hisaab.docs.classify import find_masks, find_period
+from hisaab.statements.identity import find_number, header_text
 from hisaab.statements.model import (
     DATE_FORMATS,
     Kind,
@@ -80,6 +82,8 @@ class Template:
     skip: tuple[str, ...] = ()
     # A single amount column without a Cr/Dr marker: is it money out (cards) or signed?
     plain_amount: Literal["debit", "credit", "signed"] = "signed"
+    # Card: the total due is printed rounded to the rupee, while the rows are to the paisa.
+    rounds_total: bool = False
     # Card statements print what you owe; "Cr" on a balance means the bank owes you.
     descending: bool = False
 
@@ -174,6 +178,9 @@ def find_header(
     return None
 
 
+_UNIT = re.compile(r"^\((?:dr|cr|rs|inr|₹|`)\.?\)$", re.IGNORECASE)
+
+
 def _match_columns(words: Sequence[Word], columns: Sequence[Col]) -> Columns | None:
     used: set[int] = set()
     spans: list[tuple[Role, float, float]] = []
@@ -194,6 +201,9 @@ def _match_columns(words: Sequence[Word], columns: Sequence[Col]) -> Columns | N
                 continue
             return None
         a, b = hit
+        # A unit or side after the name belongs to it: "Withdrawal (Dr.)", "Amount (Rs.)".
+        while b < len(words) and b not in used and _UNIT.match(words[b].text):
+            b += 1
         used.update(range(a, b))
         spans.append((col.role, words[a].x0, words[b - 1].x1))
         header_words.extend(_token(words[j].text) for j in range(a, b))
@@ -203,6 +213,30 @@ def _match_columns(words: Sequence[Word], columns: Sequence[Col]) -> Columns | N
 
 def _text(ws: Sequence[Word] | None) -> str:
     return " ".join(w.text for w in ws or ())
+
+
+# A rupee sign some statements' fonts draw as a letter ("C1,234.00") or print as its own word.
+_RUPEE_PREFIX = re.compile(r"^(?:₹|`|C)(?=[\d,]*\d)")
+_MARKERS = {"cr", "dr", "c", "d"}
+
+
+def _amount_text(ws: Sequence[Word] | None) -> str:
+    """An amount cell's text without what isn't the amount: a rupee sign in front (on its own or
+    stuck to the number), another figure that strayed into the column, and icons after it.
+    A sign in front and a Cr/Dr marker after stay."""
+    tokens = [w.text for w in ws or ()]
+    numbers = [i for i, t in enumerate(tokens) if any(ch.isdigit() for ch in t)]
+    if not numbers:
+        return " ".join(tokens)
+    # The money, not a reward-points figure printed just before it: the last one with paise
+    # or commas, else the first number there is.
+    money = [i for i in numbers if is_amount(_RUPEE_PREFIX.sub("", tokens[i]))]
+    paise = [i for i in money if re.search(r"\.\d{2}$", tokens[i])]
+    first = (paise or money or numbers)[-1 if (paise or money) else 0]
+    sign = "".join(t for t in tokens[:first] if t in ("+", "-"))
+    number = _RUPEE_PREFIX.sub("", tokens[first])
+    after = [t for t in tokens[first + 1 :] if _token(t) in _MARKERS]
+    return " ".join(filter(None, (sign + number, *after[:1])))
 
 
 def _height(line: Line) -> float:
@@ -225,16 +259,18 @@ def _shape(cells: Mapping[Role, list[Word]], columns: Columns) -> str:
 
 def _amount(t: Template, cells: Mapping[Role, list[Word]]) -> int | None:
     if "debit" in cells or "credit" in cells:
-        d = amount_of(_text(cells.get("debit")))
-        c = amount_of(_text(cells.get("credit")))
+        d = amount_of(_amount_text(cells.get("debit")))
+        c = amount_of(_amount_text(cells.get("credit")))
         if d is None and c is None:
             return None
         return abs(c or 0) - abs(d or 0)
-    raw = _text(cells.get("amount"))
+    raw = _amount_text(cells.get("amount"))
     value = amount_of(raw)
     if value is None:
         return None
     marker = marker_of(raw)
+    if raw.startswith("+"):
+        return abs(value)  # "+ ₹1,000.00": money back onto the card or into the account
     if marker == "cr":
         return abs(value)
     if marker == "dr":
@@ -244,6 +280,27 @@ def _amount(t: Template, cells: Mapping[Role, list[Word]]) -> int | None:
     if t.plain_amount == "credit":
         return abs(value)
     return value
+
+
+def _date_among(
+    words: Sequence[Word], formats: tuple[str, ...], start: float
+) -> tuple[date | None, str]:
+    """The date among words that strayed into its column. Before it: text from a side panel at
+    the same height, left of the column's header, dropped. After it: a mode like "UPI", kept for
+    the description, or a time."""
+    for k in range(len(words)):
+        if k and words[k - 1].x1 > start + 2:
+            break  # not a side panel: this cell doesn't start with a date
+        for n in (3, 2, 1):
+            if k + n > len(words):
+                continue
+            when = parse_date(" ".join(w.text for w in words[k : k + n]), formats)
+            if when is not None:
+                rest = (w.text for w in words[k + n :])
+                return when, " ".join(
+                    w for w in rest if not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", w)
+                )
+    return None, ""
 
 
 def read_table(t: Template, lines: Sequence[Line]) -> _Table:
@@ -275,8 +332,13 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
             continue
         cells = cols.cells(line)
         when = parse_date(_text(cells.get("date")), t.date_formats)
+        spill = ""
+        day_words = cells.get("date") or []
+        if when is None and len(day_words) > 1:
+            start = next((x0 for role, x0, _x1 in cols.spans if role == "date"), 0.0)
+            when, spill = _date_among(day_words, t.date_formats, start)
         amount = _amount(t, cells) if when else None
-        balance = amount_of(_text(cells.get("balance")))
+        balance = amount_of(_amount_text(cells.get("balance")))
         lowered = norm(line.text)
         if when is not None and amount is not None and not _contains(lowered, t.opening_rows):
             if len(out.rows) >= MAX_ROWS:
@@ -287,7 +349,7 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
                     n=len(out.rows) + 1,
                     posted_on=when,
                     amount_paise=amount,
-                    description=_text(cells.get("desc")).strip(),
+                    description=" ".join(filter(None, (spill, _text(cells.get("desc")).strip()))),
                     reference=ref[:100] if ref else None,
                     balance_paise=balance,
                 )
@@ -354,7 +416,7 @@ def _value_right(line: Line, end: int, want_date: bool) -> str | None:
             if parse_date(cand):
                 return cand
         return None
-    first = rest[0].lstrip("₹`")
+    first = _RUPEE_PREFIX.sub("", rest[0])
     if not is_amount(first):
         return None
     if len(rest) > 1 and _token(rest[1]) in ("cr", "dr", "c", "d"):
@@ -366,16 +428,16 @@ def _value_below(
     lines: Sequence[Line], i: int, x0: float, x1: float, skip: set[int], want_date: bool
 ) -> str | None:
     line = lines[i]
-    for j in range(i + 1, min(i + 4, len(lines))):
+    for j in range(i + 1, min(i + 7, len(lines))):
         below = lines[j]
         if below.page != line.page or below.top - line.top > 36:
             break
         if j in skip:
             continue
         ws = [w for w in below.words if x0 - 18 <= w.center <= x1 + 18]
-        if not ws:
-            continue
-        text = " ".join(w.text.lstrip("₹`") for w in ws if _token(w.text) not in _FILLERS)
+        if not any(ch.isdigit() for w in ws for ch in w.text):
+            continue  # nothing here, or the label carrying on: "(Current Billing Cycle)"
+        text = " ".join(_RUPEE_PREFIX.sub("", w.text) for w in ws if _token(w.text) not in _FILLERS)
         if want_date:
             return text if parse_date(text) else None
         return text if amount_of(text) is not None else None
@@ -405,7 +467,43 @@ def read_facts(
                 if value is not None:
                     found[fact] = value
                     break
+            if fact not in found:
+                value = _stacked_value(lines, i, phrases, skip, want_date)
+                if value is not None:
+                    found[fact] = value
     return found
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", "", text.lower())
+
+
+def _stacked_value(
+    lines: Sequence[Line], i: int, phrases: tuple[str, ...], skip: set[int], want_date: bool
+) -> str | None:
+    """A label set over two or three short lines in a narrow column ('Opening' over 'Balance'),
+    with its figure under the last of them."""
+    line = lines[i]
+    wanted = [_squash(p) for p in phrases]
+    for w in line.words:
+        start = _squash(w.text)
+        if not any(p.startswith(start) and p != start for p in wanted):
+            continue
+        text, x0, x1 = start, w.x0, w.x1
+        for j in range(i + 1, min(i + 4, len(lines))):
+            below = lines[j]
+            if below.page != line.page or below.top - line.top > 16:
+                break
+            under = [u for u in below.words if w.x0 - 12 <= u.center <= w.x1 + 12]
+            if not under:
+                continue
+            text += "".join(_squash(u.text) for u in under)
+            x0, x1 = min(x0, under[0].x0), max(x1, under[-1].x1)
+            if text in wanted:
+                return _value_below(lines, j, x0, x1, skip, want_date)
+            if not any(p.startswith(text) for p in wanted):
+                break
+    return None
 
 
 def _card_amount(text: str | None) -> int | None:
@@ -424,7 +522,8 @@ def build(t: Template, pages: Pages) -> Statement:
         raise StatementError("Couldn't find the transactions table.")
     facts = read_facts(t.facts, pages.lines, table.used)
     first_page = " ".join(line.text for line in pages.lines if line.page == 1)
-    masks = find_masks(first_page)
+    number = find_number(pages.lines, table.used, t.kind)
+    masks = [number[-4:]] if number else find_masks(first_page)
     start, end = find_period(first_page)
     s = Statement(
         kind=t.kind,
@@ -436,6 +535,8 @@ def build(t: Template, pages: Pages) -> Statement:
         period_start=start,
         period_end=end,
         layout=table.layout,
+        number=number,
+        header=header_text(pages.lines, table.used),
     )
     if t.kind == "bank":
         s.opening_paise = amount_of(facts["opening"]) if "opening" in facts else table.opening
@@ -446,6 +547,8 @@ def build(t: Template, pages: Pages) -> Statement:
         s.debits_paise = _sum(facts, ("purchases", "cash_advances"))
         s.fees_paise = _abs(amount_of(facts["fees"])) if "fees" in facts else None
         s.total_due_paise = _card_amount(facts.get("total_due"))
+        if t.rounds_total:
+            s.total_due_paise = _unrounded(s)
         s.minimum_due_paise = (
             _abs(amount_of(facts["minimum_due"])) if "minimum_due" in facts else None
         )
@@ -461,6 +564,17 @@ def build(t: Template, pages: Pages) -> Statement:
     if s.period_end is None:
         s.period_end = s.last_date
     return s
+
+
+def _unrounded(s: Statement) -> int | None:
+    """What the summary box works out to, to the paisa, when the total printed is that rounded."""
+    total, prev = s.total_due_paise, s.previous_balance_paise
+    if total is None or prev is None or s.credits_paise is None or s.debits_paise is None:
+        return total
+    exact = prev - s.credits_paise + s.debits_paise + (s.fees_paise or 0)
+    if total % 100 == 0 and abs(exact - total) < 100 and (exact + 50) // 100 * 100 == total:
+        return exact
+    return total
 
 
 def _sum(facts: Mapping[str, str], names: tuple[str, ...]) -> int | None:

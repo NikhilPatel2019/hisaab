@@ -9,17 +9,19 @@ import { useAsync } from "../hooks";
 import { Link, navigate, useLocation } from "../router";
 import { StatementPanel } from "./StatementPanel";
 
-type Filter = "all" | "need" | "banks" | "cards" | "investments";
+type Filter = "all" | "need" | "banks" | "cards" | "investments" | "ignored";
 const FILTERS: [Filter, string][] = [
   ["all", "All"],
   ["need", "Needs you"],
   ["banks", "Banks"],
   ["cards", "Cards"],
   ["investments", "Investments"],
+  ["ignored", "Ignored"],
 ];
 
 function listQuery(f: Filter) {
   if (f === "need") return { status: "needs_you" as const, limit: 200 };
+  if (f === "ignored") return { status: "ignored" as const, limit: 200 };
   if (f === "all") return { limit: 200 };
   return { group: f, limit: 200 };
 }
@@ -239,7 +241,7 @@ export function Postbox() {
             {!docs.data ? (
               <Loading />
             ) : docs.data.items.length === 0 ? (
-              <p className="sub">{f === "need" ? "Nothing needs you." : "Nothing here yet."}</p>
+              <p className="sub">{f === "need" ? "Nothing needs you." : f === "ignored" ? "Nothing ignored." : "Nothing here yet."}</p>
             ) : (
               <table className="tbl" aria-label="Statements">
                 <thead>
@@ -294,6 +296,7 @@ export function Postbox() {
 
           <div className="s4" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <NeedsYou items={needs.data?.items ?? []} total={needCount} onChanged={reloadAll} />
+            <FoundAccounts />
             <Pipeline />
           </div>
         </div>
@@ -667,5 +670,40 @@ function FileForm({ doc, accounts, onDone }: { doc: Doc; accounts: { id: number;
         )}
       </div>
     </form>
+  );
+}
+
+function FoundAccounts() {
+  const found = useAsync(() => ok(client.GET("/api/statements/found-accounts")), []);
+  const data = found.data;
+  if (!data || data.accounts.length === 0) return null;
+  const n = data.accounts.length;
+  return (
+    <section className="card" aria-labelledby="found" style={{ padding: "20px 24px" }}>
+      <h2 id="found" className="d" style={{ margin: "0 0 10px", fontSize: 18, fontWeight: 700 }}>
+        Found {n} account{n === 1 ? "" : "s"} across {data.banks} bank{data.banks === 1 ? "" : "s"}
+      </h2>
+      <p className="sub" style={{ marginTop: 0 }}>
+        From the account and card numbers printed on your statements. Open a statement to move it to another account.
+      </p>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        {data.accounts.map((a) => (
+          <li key={a.account_id} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+            <Link href={`/accounts/${a.account_id}`} className="lnk">
+              {a.name}
+            </Link>
+            <span className="sub">
+              {a.statements} statement{a.statements === 1 ? "" : "s"}
+              {a.waiting ? ` · ${a.waiting} not posted` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {data.unfiled > 0 && (
+        <p className="sub" style={{ marginBottom: 0 }}>
+          {data.unfiled} statement{data.unfiled === 1 ? "" : "s"} couldn’t be matched to an account.
+        </p>
+      )}
+    </section>
   );
 }

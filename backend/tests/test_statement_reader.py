@@ -11,10 +11,10 @@ import pytest
 
 from hisaab.statements import checkcmd, formats
 from hisaab.statements.check import check
-from hisaab.statements.engine import build
+from hisaab.statements.engine import _amount_text, build, read_table
 from hisaab.statements.formats import generic
 from hisaab.statements.model import Statement, amount_of
-from hisaab.statements.words import ScanError, StatementError, read_pages
+from hisaab.statements.words import Line, ScanError, StatementError, Word, read_pages
 
 from .statement_pdfs import (
     BANK_FORMATS,
@@ -235,7 +235,10 @@ def test_statement_check_says_only_safe_things(fmt: str) -> None:
     code = checkcmd.run(statement_pdf(fmt, spec), "", out, layout=True)
     text = out.getvalue()
     assert code == checkcmd.EXIT_OK, text
-    assert f"Format     {fmt} v1" in text and "✓ Adds up to the paisa." in text
+    assert (
+        f"Format     {fmt} v{formats.BY_NAME[fmt].version}" in text
+        and "✓ Adds up to the paisa." in text
+    )
     assert f"Rows       {len(spec.txns)}" in text
     vocab = checkcmd._vocabulary()
     leaked = [s for s in _secrets(spec) if s in text and s.upper() not in vocab]
@@ -276,3 +279,96 @@ def test_a_single_row_statement_still_reads() -> None:
     for fmt in BANK_FORMATS:
         s = read(fmt, spec)
         assert [r.amount_paise for r in s.rows] == [100_000] and check(s).ok, fmt
+
+
+def test_a_date_run_into_the_next_word_still_starts_a_row() -> None:
+    # Seen in a real ICICI statement: the date and the mode with no space between them.
+    fmt = "icici-savings"
+    spec = replace(november_bank(), glued=True)
+    s = read(fmt, spec)
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [(t.on, t.amount) for t in spec.txns]
+    assert check(s).ok
+
+
+@pytest.mark.parametrize(("off", "adds_up"), [(50, True), (150, False)])
+def test_hdfc_card_total_rounded_to_the_rupee(off: int, adds_up: bool) -> None:
+    spec = replace(november_card(), alter_facts={"total": off})  # 19,663.50 printed as 19,664
+    s = read("hdfc-card", spec)
+    assert check(s).ok is adds_up
+    if adds_up:
+        assert s.total_due_paise == 1_966_350  # what's owed, to the paisa
+
+
+def test_summary_labels_set_over_two_lines() -> None:
+    s = read("hdfc-card", replace(november_card(), stacked=True))
+    assert s.previous_balance_paise == 1_500_000 and s.total_due_paise == 1_966_350
+    assert s.credits_paise is not None and s.debits_paise is not None
+    c = check(s)
+    assert c.ok and c.checked, c.message
+
+
+@pytest.mark.parametrize("fmt", CARD_FORMATS)
+def test_a_side_panel_beside_the_rows_is_left_out(fmt: str) -> None:
+    spec = replace(november_card(), sidebar=True)
+    s = read(fmt, spec)
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [(t.on, t.amount) for t in spec.txns]
+    assert not any("3.5%" in r.description for r in s.rows)
+    assert check(s).ok
+
+
+def test_the_money_not_a_points_figure_before_it() -> None:
+    def w(text: str, x: float) -> Word:
+        return Word(text=text, x0=x, x1=x + 20, top=0, bottom=8)
+
+    assert _amount_text([w("12", 450), w("1,234.50", 520)]) == "1,234.50"
+    assert _amount_text([w("+", 500), w("C1,000.00", 510), w("l", 560)]) == "+1,000.00"
+    assert _amount_text([w("450.00", 520), w("CR", 560)]) == "450.00 CR"
+
+
+def test_a_numbered_table_with_units_in_its_header() -> None:
+    """A serial-number column before the date, a date in three words, and "(Dr.)"/"(Cr.)" set
+    after the column names, with amounts right-aligned past them: positions only, made up."""
+
+    def line(top: float, *words: tuple[str, float, float]) -> Line:
+        return Line(page=1, top=top, words=[Word(t, a, b, top, top + 8) for t, a, b in words])
+
+    header = line(
+        100,
+        ("#", 38, 44),
+        ("Date", 75, 95),
+        ("Description", 124, 170),
+        ("Withdrawal", 355, 398),
+        ("(Dr.)", 400, 420),
+        ("Deposit", 429, 458),
+        ("(Cr.)", 460, 480),
+        ("Balance", 498, 530),
+    )
+    debit = line(
+        114,
+        ("1", 38, 42),
+        ("02", 70, 78),
+        ("Nov", 79, 92),
+        ("2026", 93, 110),
+        ("SAMPLE", 124, 150),
+        ("1,000.00", 401, 438),
+        ("-", 485, 488),
+        ("9,000.00", 536, 573),
+    )
+    credit = line(
+        128,
+        ("2", 38, 42),
+        ("03", 70, 78),
+        ("Nov", 79, 92),
+        ("2026", 93, 110),
+        ("SAMPLE", 124, 150),
+        ("-", 416, 419),
+        ("500.00", 457, 487),
+        ("9,500.00", 536, 573),
+    )
+    template = generic.template_for([header, debit, credit], "bank")
+    assert template is not None
+    rows = read_table(template, [header, debit, credit]).rows
+    assert [(r.posted_on, r.amount_paise, r.balance_paise) for r in rows] == [
+        (date(2026, 11, 2), -100_000, 900_000),
+        (date(2026, 11, 3), 50_000, 950_000),
+    ]

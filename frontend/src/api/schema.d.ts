@@ -835,6 +835,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/statements/found-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Found Accounts
+         * @description The accounts the statements themselves identified, and what was filed under each.
+         */
+        get: operations["found_accounts_api_statements_found_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/statements/read": {
         parameters: {
             query?: never;
@@ -1695,6 +1715,39 @@ export interface components {
             name?: string | null;
             /** Pan */
             pan?: string | null;
+        };
+        /** FoundAccount */
+        FoundAccount: {
+            /** Account Id */
+            account_id: number;
+            /** Institution */
+            institution: string | null;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Statements
+             * @description Statements filed under it.
+             */
+            statements: number;
+            /**
+             * Waiting
+             * @description Of those, how many still need you or aren't posted yet.
+             */
+            waiting: number;
+        };
+        /** FoundAccounts */
+        FoundAccounts: {
+            /** Accounts */
+            accounts: components["schemas"]["FoundAccount"][];
+            /** Banks */
+            banks: number;
+            /**
+             * Unfiled
+             * @description Statements read but not filed under any account yet.
+             */
+            unfiled: number;
         };
         /** GroupTotal */
         GroupTotal: {
@@ -4422,6 +4475,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    found_accounts_api_statements_found_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundAccounts"];
                 };
             };
         };

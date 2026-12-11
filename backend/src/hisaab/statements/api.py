@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from hisaab.api import require_user
@@ -17,6 +17,7 @@ from hisaab.ledger.api import AccountKind
 from hisaab.models import STATEMENT_STATUSES, Account, Document, StatementImport, Transaction
 from hisaab.statements import importer
 from hisaab.statements.check import check
+from hisaab.statements.identity import STATEMENT_KEY_PREFIXES
 from hisaab.statements.words import StatementError
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
@@ -109,6 +110,55 @@ def _out(db: Session, si: StatementImport) -> StatementOut:
         updated_at=si.updated_at,
         statement_balance_paise=lc.statement_paise if lc else None,
         ledger_balance_paise=lc.ledger_paise if lc else None,
+    )
+
+
+class FoundAccount(BaseModel):
+    account_id: int
+    name: str
+    institution: str | None
+    kind: str
+    statements: int = Field(description="Statements filed under it.")
+    waiting: int = Field(description="Of those, how many still need you or aren't posted yet.")
+
+
+class FoundAccounts(BaseModel):
+    accounts: list[FoundAccount]
+    banks: int
+    unfiled: int = Field(description="Statements read but not filed under any account yet.")
+
+
+@router.get("/statements/found-accounts")
+def found_accounts(db: Db) -> FoundAccounts:
+    """The accounts the statements themselves identified, and what was filed under each."""
+    found_by = or_(*(Account.external_key.startswith(p) for p in STATEMENT_KEY_PREFIXES))
+    filed = func.count(StatementImport.id)
+    waiting = func.coalesce(func.sum(case((StatementImport.status != "posted", 1), else_=0)), 0)
+    rows = db.execute(
+        select(Account, filed, waiting)
+        .outerjoin(StatementImport, StatementImport.account_id == Account.id)
+        .where(found_by, Account.archived.is_(False))
+        .group_by(Account.id)
+        .order_by(Account.institution, Account.kind, Account.name)
+    ).all()
+    out = [
+        FoundAccount(
+            account_id=a.id,
+            name=a.name,
+            institution=a.institution,
+            kind=a.kind,
+            statements=n,
+            waiting=int(w),
+        )
+        for a, n, w in rows
+    ]
+    unfiled = db.scalar(
+        select(func.count(StatementImport.id)).where(StatementImport.account_id.is_(None))
+    )
+    return FoundAccounts(
+        accounts=out,
+        banks=len({a.institution for a, _, _ in rows if a.institution}),
+        unfiled=unfiled or 0,
     )
 
 

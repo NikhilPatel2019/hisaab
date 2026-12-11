@@ -24,6 +24,7 @@ DATE_FORMATS = (
     "%d-%b-%y",
     "%d %B %Y",
     "%d %B, %Y",
+    "%d %b, %Y",
     "%b %d, %Y",
     "%Y-%m-%d",
 )
@@ -32,7 +33,7 @@ _AMOUNT = re.compile(r"^[-(+]?(?:₹|rs\.?|inr)?\s*[\d,]*\d(?:\.\d{1,2})?\)?$", 
 
 
 def parse_date(text: str, formats: tuple[str, ...] = DATE_FORMATS) -> date | None:
-    t = strip_time(" ".join(text.split()))
+    t = strip_time(" ".join(text.split()).strip("|").strip())
     for fmt in formats:
         try:
             return datetime.strptime(t, fmt).date()
@@ -122,6 +123,9 @@ class Statement:
     due_date: date | None = None
     credit_limit_paise: int | None = None
     layout: Layout = field(default_factory=Layout)
+    # Read from the header to tell whose account this is. Kept in memory only, never stored.
+    number: str | None = field(default=None, repr=False)
+    header: str = field(default="", repr=False)
 
     @property
     def first_date(self) -> date | None:

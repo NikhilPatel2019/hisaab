@@ -39,6 +39,8 @@ from hisaab.models import (
 from hisaab.secretstore import SecretBox
 from hisaab.statements import formats
 from hisaab.statements.check import Check, check
+from hisaab.statements.holder import Holder, holder_of
+from hisaab.statements.identity import account_key, is_statement_key, legacy_key
 from hisaab.statements.model import Kind, Statement
 from hisaab.statements.words import ScanError, StatementError, read_pages
 
@@ -219,21 +221,142 @@ def _fits(doc: Document, s: Statement, account: Account) -> bool:
     return not (s.mask and account.mask and account.mask != s.mask)
 
 
-def resolve_account(session: Session, doc: Document, s: Statement) -> Account | None:
+_SHORT = {"Kotak Mahindra Bank": "Kotak", "State Bank of India": "SBI"}
+SOMEONE_ELSE = (
+    "This statement seems to be in someone else's name. If it's an account you track, pick it."
+)
+
+
+def _short(institution: str | None) -> str:
+    name = institution or "Bank"
+    return _SHORT.get(name, name.removesuffix(" Bank").strip() or name)
+
+
+def _key_of(box: SecretBox | None, doc: Document, s: Statement) -> str | None:
+    if not s.number or box is None:
+        return None  # no secret to key the number with: go by the last 4 digits only
+    return account_key(box, doc.institution, s.kind, s.number)
+
+
+def _found_by_key(
+    session: Session, box: SecretBox | None, doc: Document, s: Statement
+) -> Account | None:
+    key = _key_of(box, doc, s)
+    if key is None or s.number is None:
+        return None
+    account = session.scalar(select(Account).where(Account.external_key == key))
+    if account is None:
+        # Made by the first version, with an unkeyed hash: re-key it now.
+        old = legacy_key(doc.institution, s.kind, s.number)
+        account = session.scalar(select(Account).where(Account.external_key == old))
+        if account is not None:
+            account.external_key = key
+    return account
+
+
+def _create_for(
+    session: Session, box: SecretBox | None, doc: Document, s: Statement
+) -> Account | None:
+    """A new account for a number no account has yet: one per bank account or card."""
+    key = _key_of(box, doc, s)
+    if key is None or not s.mask or doc.kind not in _ACCOUNT_KINDS:
+        return None
+    if s.kind == "card":
+        kind, label = "credit_card", "Card"
+    else:
+        kind, label = "bank", "Savings" if "savings" in s.header.lower() else "Account"
+    account = Account(
+        name=f"{_short(doc.institution)} {label} ··{s.mask}"[:100],
+        kind=kind,
+        institution=doc.institution,
+        mask=s.mask,
+        external_key=key,
+        notes="Found from its statements.",
+    )
+    try:
+        with session.begin_nested():
+            session.add(account)
+    except IntegrityError:
+        # Another reader made this account a moment ago: use theirs.
+        return session.scalar(select(Account).where(Account.external_key == key))
+    return account
+
+
+def holder(session: Session, box: SecretBox | None, s: Statement) -> Holder:
+    """Whether the name saved for statement passwords is the one on this statement."""
+    if box is None:
+        return "maybe"
+    return holder_of(passwords.get_facts(session, box).get("name"), s.header)
+
+
+def resolve_account(
+    session: Session,
+    doc: Document,
+    s: Statement,
+    whose: Holder = "maybe",
+    box: SecretBox | None = None,
+) -> Account | None:
     if doc.account_id is not None:
         account = session.get(Account, doc.account_id)
-        # You (or one of your rules) filed it: that stands. An automatic guess from the
-        # Postbox must still fit: a bank statement's narrations can carry a card's number.
+        # You (or one of your rules) filed it: that stands.
         chosen = doc.classified_by == MANUAL or (doc.classified_by or "").startswith("rule:")
-        if account is not None and (chosen or _fits(doc, s, account)):
+        if account is not None and chosen:
             return account
-    accounts = list(session.scalars(select(Account)))
-    found = match_account(doc.kind, f"XXXX{s.mask}" if s.mask else None, doc.institution, accounts)
-    account = session.get(Account, found) if found is not None else None
-    if account is not None and not _fits(doc, s, account):
-        account = None
+    # The printed number is the surest sign: an account that has it takes the statement,
+    # whatever the name check says.
+    account = _found_by_key(session, box, doc, s)
+    if account is not None:
+        doc.account_id = None if account.archived else account.id
+        return None if account.archived else account  # closed: say where this one goes
+    if whose == "no":
+        # Someone else's statement isn't filed under an account by guesswork.
+        doc.account_id = None
+        return None
+    account = None
+    if doc.account_id is not None:
+        # The Postbox's guess. It must still fit: a bank statement's narrations can carry a
+        # card's number.
+        guess = session.get(Account, doc.account_id)
+        if guess is not None and _could_be(doc, s, guess):
+            account = guess
+    if account is None:
+        accounts = list(session.scalars(select(Account)))
+        found = match_account(
+            doc.kind, f"XXXX{s.mask}" if s.mask else None, doc.institution, accounts
+        )
+        account = session.get(Account, found) if found is not None else None
+        if account is not None and not _could_be(doc, s, account):
+            account = None
+    if account is not None and s.mask and account.mask == s.mask:
+        _keep_key(session, box, doc, s, account)  # matched on its last 4: it learns the number
+    if account is None:
+        account = _create_for(session, box, doc, s)
     doc.account_id = account.id if account is not None else None
     return account
+
+
+def _could_be(doc: Document, s: Statement, account: Account) -> bool:
+    """An account found by its last 4 digits or its bank: does nothing rule it out?"""
+    if not _fits(doc, s, account):
+        return False
+    if s.number:
+        if is_statement_key(account.external_key):
+            return False  # it has a number of its own, and it isn't this one
+        if account.mask != s.mask:
+            return False  # only "the one account at this bank": with a number, be surer
+    return not (doc.institution and account.institution and account.institution != doc.institution)
+
+
+def _keep_key(
+    session: Session, box: SecretBox | None, doc: Document, s: Statement, account: Account
+) -> None:
+    """Remember the number's key on an account found by its last 4 digits, for next time."""
+    key = _key_of(box, doc, s)
+    if account.external_key or key is None:
+        return
+    if session.scalar(select(exists().where(Account.external_key == key))):
+        return
+    account.external_key = key
 
 
 def remember_account(
@@ -348,14 +471,19 @@ def import_document(
     _record(si, s, c)
     if doc.period_end is None:
         doc.period_start, doc.period_end = s.period_start, s.period_end
-    account = resolve_account(session, doc, s)
+    whose = holder(session, box, s)
+    account = resolve_account(session, doc, s, whose, box)
     si.account_id = account.id if account is not None else None
 
     if c.checked and not c.ok:
         si.status, si.message = "mismatch", c.message
     elif account is None:
         si.status = "needs_account"
-        si.message = "Pick the account this statement belongs to, or create one."
+        si.message = (
+            SOMEONE_ELSE
+            if whose == "no"
+            else "Pick the account this statement belongs to, or create one."
+        )
     elif account.tracking != "transactions":
         si.status = "needs_account"
         si.message = "That account is tracked by its value. Pick one that keeps transactions."
@@ -491,7 +619,7 @@ def post(
         raise PostError("This statement doesn't add up. Post it anyway only if you're sure.")
     account = session.get(Account, si.account_id) if si.account_id else None
     if account is None:
-        account = resolve_account(session, doc, s)
+        account = resolve_account(session, doc, s, holder(session, box, s), box)
     if account is None:
         raise PostError("Pick an account for this statement first.")
     if account.tracking != "transactions":

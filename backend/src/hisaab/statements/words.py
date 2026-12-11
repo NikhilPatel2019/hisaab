@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -64,6 +65,24 @@ class Pages:
     lines: list[Line]
 
 
+# A date run into the next column's word ("02-11-2026UPI"), as some statements print it when
+# the two columns almost touch.
+_GLUED_DATE = re.compile(r"^(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})([A-Za-z].*)$")
+
+
+def _unglue(w: Word) -> list[Word]:
+    m = _GLUED_DATE.match(w.text)
+    if not m:
+        return [w]
+    head, tail = m.groups()
+    # Split the width in proportion to the characters; close enough to place each in its column.
+    cut = w.x0 + (w.x1 - w.x0) * len(head) / len(w.text)
+    return [
+        Word(text=head, x0=w.x0, x1=cut, top=w.top, bottom=w.bottom),
+        Word(text=tail, x0=cut, x1=w.x1, top=w.top, bottom=w.bottom),
+    ]
+
+
 def _group(words: list[Word], page: int) -> list[Line]:
     lines: list[Line] = []
     for w in sorted(words, key=lambda w: (round(w.top, 1), w.x0)):
@@ -106,15 +125,18 @@ def read_pages(data: bytes, password: str = "", *, encrypted: bool = False) -> P
                 if total_words > MAX_WORDS:
                     raise StatementError("This statement has too much text to be one statement.")
                 words = [
-                    Word(
-                        text=str(w["text"]),
-                        x0=float(w["x0"]),
-                        x1=float(w["x1"]),
-                        top=float(w["top"]),
-                        bottom=float(w["bottom"]),
-                    )
+                    part
                     for w in raw
                     if str(w["text"]).strip()
+                    for part in _unglue(
+                        Word(
+                            text=str(w["text"]),
+                            x0=float(w["x0"]),
+                            x1=float(w["x1"]),
+                            top=float(w["top"]),
+                            bottom=float(w["bottom"]),
+                        )
+                    )
                 ]
                 lines.extend(_group(words, n))
                 page.flush_cache()

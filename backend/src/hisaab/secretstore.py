@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -25,10 +27,17 @@ class SecretBox:
     def __init__(self, key: str) -> None:
         try:
             self._fernet = Fernet(key.encode())
+            self._key = key.encode()
         except (ValueError, TypeError) as exc:
             raise SecretStoreError(
                 "HISAAB_SECRET_KEY isn't a valid key. Run `hisaab setup` to create one."
             ) from exc
+
+    def fingerprint(self, purpose: str, value: str) -> str:
+        """A one-way, keyed fingerprint of `value`: stable for this install, useless without the
+        key, so a short number (an account number) can't be guessed back from it."""
+        derived = hmac.new(self._key, f"hisaab:{purpose}".encode(), hashlib.sha256).digest()
+        return hmac.new(derived, value.encode(), hashlib.sha256).hexdigest()
 
     def encrypt(self, value: str) -> str:
         return self._fernet.encrypt(value.encode()).decode()

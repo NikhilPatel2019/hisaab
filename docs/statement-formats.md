@@ -25,14 +25,14 @@ If a statement reads wrong, open an issue with the `--layout` output. Please don
 | Format | Issuer | Kind | Version | Real statement checked |
 |---|---|---|---|---|
 | `hdfc-savings` | HDFC Bank | Savings / current | 1 | not yet |
-| `hdfc-card` | HDFC Bank | Credit card | 1 | not yet |
-| `icici-savings` | ICICI Bank | Savings / current | 1 | not yet |
-| `icici-card` | ICICI Bank | Credit card | 1 | not yet |
+| `hdfc-card` | HDFC Bank | Credit card | 2 | yes: both current and older layouts |
+| `icici-savings` | ICICI Bank | Savings / current | 1 | yes |
+| `icici-card` | ICICI Bank | Credit card | 1 | yes |
 | `sbi-savings` | State Bank of India | Savings / current | 1 | not yet |
 | `sbi-card` | SBI Card | Credit card | 1 | not yet |
 | `axis-savings` | Axis Bank | Savings / current | 1 | not yet |
 | `axis-card` | Axis Bank | Credit card | 1 | not yet |
-| `generic` | anything else | either | 1 | accepted only when it passes the paisa check |
+| `generic` | anything else | either | 2 | accepted only when it passes the paisa check; yes for Kotak Mahindra Bank savings |
 
 ## Recorded results
 
@@ -40,3 +40,7 @@ Only the date, format, version and verdict. Nothing from the statement itself.
 
 | Date | Format | Version | Verdict |
 |---|---|---|---|
+| 2026-12-11 | `icici-savings` | 1 | 16 of 16 add up (after a date run into the next word was split) |
+| 2026-12-11 | `icici-card` | 1 | 19 of 19 add up (after side-panel text beside the rows was left out) |
+| 2026-12-11 | `hdfc-card` | 2 | 25 of 25 readable add up, current layout (total rounded to the rupee) and older layout (two-line summary labels); 2 older files have no text table |
+| 2026-12-11 | `generic` (Kotak Mahindra Bank savings) | 2 | 31 of 31 readable add up (serial-number column, "(Dr.)"/"(Cr.)" in the header); 1 file has no text table |
