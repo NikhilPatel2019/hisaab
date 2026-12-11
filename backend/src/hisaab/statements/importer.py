@@ -722,9 +722,10 @@ def import_pending(
     for doc in pending(session, retry_failed):
         try:
             si = import_document(session, vault, box, doc, auto_post=auto_post)
-        except Exception:  # noqa: BLE001 - one statement mustn't stop the others
+        except Exception as exc:  # noqa: BLE001 - one statement mustn't stop the others
             session.rollback()
-            log.error("Reading statement document %s failed", doc.id, exc_info=True)
+            # The kind of error only: its text could carry what was being saved.
+            log.error("Reading statement document %s failed (%s)", doc.id, type(exc).__name__)
             summary.read += 1
             summary.failed += 1
             continue

@@ -18,7 +18,9 @@ def make_engine(database_url: str) -> Engine:
     kwargs: dict[str, Any] = {"pool_pre_ping": True}
     if dialect_of(url) == "sqlite":
         kwargs = {"connect_args": {"check_same_thread": False}}
-    engine = create_engine(url, **kwargs)
+    # A failed statement's values (an account's name, its last 4 digits, a narration) never go
+    # into an error message or a log: only the SQL with placeholders does.
+    engine = create_engine(url, hide_parameters=True, **kwargs)
 
     if dialect_of(url) == "sqlite":
 
