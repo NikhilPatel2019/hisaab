@@ -9,6 +9,7 @@ amounts, wrapped narrations, headers repeated on every page.
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -170,6 +171,10 @@ class Spec:
     glued: bool = False
     # False: the header prints no account or card number (only the holder's name and dates).
     number: bool = True
+    # True: summary box labels set over two short lines ("Opening" over "Balance").
+    stacked: bool = False
+    # True: a side panel's figure ("3.5%") printed left of each first-page row, at its height.
+    sidebar: bool = False
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -493,16 +498,18 @@ def _hdfc_card_head(spec: Spec, b: dict[str, int]) -> list[Item]:
         Item(30, 108, f"Credit Limit {inr(b['limit'])}"),
         Item(250, 108, "Available Credit Limit 1,00,000.00"),
     ]
-    items += _summary_labels(
-        [
-            ("Opening Balance", 30, inr(b["previous"])),
-            ("Payment/Credits", 130, inr(b["payments"])),
-            ("Purchase/Debits", 230, inr(b["purchases"])),
-            ("Finance Charges", 330, inr(b["fees"])),
-            ("Total Dues", 430, inr(b["total"])),
-        ],
-        124,
-    )
+    box = [
+        ("Opening Balance", 30, inr(b["previous"])),
+        ("Payment/Credits", 130, inr(b["payments"])),
+        ("Purchase/Debits", 230, inr(b["purchases"])),
+        ("Finance Charges", 330, inr(b["fees"])),
+        ("Total Dues", 430, inr(b["total"])),
+    ]
+    if not spec.stacked:
+        return items + _summary_labels(box, 124)
+    for label, x, value in box:
+        head, tail = re.split(r"(?<=/)|\s", label, maxsplit=1)
+        items += [Item(x, 124, head), Item(x, 135, tail), Item(x, 150, value)]
     return items
 
 
@@ -653,6 +660,8 @@ def card_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             }[what]
             if value:
                 page.append(Item(x, top, value, align))
+        if spec.sidebar and not pages:
+            page.append(Item(2, top, "3.5%"))
         top += 14
         on_page += 1
     pages.append(page)

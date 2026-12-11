@@ -2,7 +2,8 @@
 
 Account statements wrap narrations over two or three lines and end with a statement summary
 whose labels sit on one line and figures on the next. Card statements list domestic and
-international spends in one amount column, marking credits with "Cr".
+international spends in one amount column, marking credits with "Cr" (or, in the current
+layout, a "+" in front). The current layout prints the total due rounded to the rupee.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ SAVINGS = Template(
 
 CARD = Template(
     name="hdfc-card",
-    version=1,
+    version=2,
     kind="card",
     institution="HDFC Bank",
     columns=(
@@ -56,6 +57,7 @@ CARD = Template(
     skip=("domestic transactions", "international transactions"),
     stop=("reward points summary", "important information"),
     plain_amount="debit",
+    rounds_total=True,
 )
 
 TEMPLATES = (SAVINGS, CARD)
