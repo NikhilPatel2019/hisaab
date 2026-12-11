@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -181,6 +181,7 @@ def plan(session: Session, account_id: int, s: Statement, si: StatementImport | 
     existing = matcher.load_existing(
         session, account_id, start, end, exclude=set(own.values()) | exact_ids
     )
+    existing = _not_accounted_for(session, existing, start, end)
     rows: dict[int, PlanRow] = {}
     incoming = []
     for r, h in zip(s.rows, hashes, strict=True):
@@ -203,6 +204,34 @@ def plan(session: Session, account_id: int, s: Statement, si: StatementImport | 
         and (si is None or not _confirmed_by(session, e.id, si.id))
     ]
     return Plan([rows[r.n] for r in s.rows], hashes, unmatched)
+
+
+def _not_accounted_for(
+    session: Session, existing: list[matcher.Existing], start: date, end: date
+) -> list[matcher.Existing]:
+    """Leave out ledger rows just outside the period that another statement already holds.
+
+    The matcher looks a few days either side of the period for a row someone typed in with a
+    slightly different date. A row that another statement added or confirmed is that
+    statement's own, so it can't also be a row of this one, however alike the two look: a
+    monthly charge at the end of one month and again at the start of the next, say.
+    """
+    outside = [e.id for e in existing if not start <= e.posted_on <= end]
+    if not outside:
+        return existing
+    held: set[int] = set()
+    for i in range(0, len(outside), 500):
+        held.update(
+            session.scalars(
+                select(Transaction.id)
+                .outerjoin(ImportBatch, ImportBatch.id == Transaction.import_id)
+                .where(
+                    Transaction.id.in_(outside[i : i + 500]),
+                    or_(ImportBatch.kind == "statement", Transaction.confirmed_by.is_not(None)),
+                )
+            )
+        )
+    return [e for e in existing if e.id not in held]
 
 
 def _confirmed_by(session: Session, txn_id: int, si_id: int) -> bool:
