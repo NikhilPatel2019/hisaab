@@ -23,17 +23,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from hisaab.ledger import matcher
+from hisaab.ledger import matcher, rules
+from hisaab.ledger.payee import clean
 from hisaab.ledger.text import (
     DATE_FORMATS,
     detect_date_format,
-    guess_payee,
     normalise_text,
     parse_amount,
     parse_date,
     strip_time,
 )
 from hisaab.models import Account, Category, ImportBatch, Transaction
+from hisaab.secretstore import SecretBox
 
 MAX_CHARS = 5_000_000
 AmountMode = Literal["single", "split", "type"]
@@ -486,7 +487,12 @@ class ImportResult(BaseModel):
 
 
 def run_import(
-    session: Session, account: Account, filename: str, content: str, m: Mapping
+    session: Session,
+    account: Account,
+    filename: str,
+    content: str,
+    m: Mapping,
+    box: SecretBox | None = None,
 ) -> ImportResult:
     table = read_table(content)
     if not table:
@@ -519,7 +525,8 @@ def run_import(
     session.add(batch)
     session.flush()
 
-    added = uncategorised = matched = ambiguous = 0
+    added = matched = ambiguous = 0
+    new_rows: list[Transaction] = []
     for i, (row, h) in enumerate(zip(parsed.rows, hashes, strict=True)):
         if h in dupes:
             continue
@@ -530,22 +537,26 @@ def run_import(
             continue
         if outcome is not None and outcome.kind == "ambiguous":
             ambiguous += 1
+        # A category column in your file is your choice: rules never change it.
         category_id = categories.get(row.category.lower()) if row.category else None
-        uncategorised += category_id is None
-        session.add(
-            Transaction(
-                account_id=account.id,
-                posted_on=row.posted_on,
-                amount_paise=row.amount_paise,
-                description=row.description,
-                payee=guess_payee(row.description),
-                reference=row.reference,
-                category_id=category_id,
-                source="csv",
-                import_id=batch.id,
-                dedupe_hash=h,
-            )
+        cp = clean(row.description)
+        t = Transaction(
+            account_id=account.id,
+            posted_on=row.posted_on,
+            amount_paise=row.amount_paise,
+            description=row.description,
+            payee=cp.payee,
+            payee_key=cp.key or "",
+            upi_remark=cp.remark,
+            reference=row.reference,
+            category_id=category_id,
+            category_source="manual" if category_id is not None else None,
+            source="csv",
+            import_id=batch.id,
+            dedupe_hash=h,
         )
+        session.add(t)
+        new_rows.append(t)
         added += 1
 
     chronological = list(reversed(parsed.rows)) if parsed.descending else parsed.rows
@@ -566,6 +577,8 @@ def run_import(
     batch.rows_duplicate = len(parsed.rows) - added
     batch.rows_skipped = parsed.skipped
     session.flush()
+    rules.sort_new(session, [t.id for t in new_rows if t.category_source is None], box)
+    uncategorised = sum(1 for t in new_rows if t.category_id is None)
 
     check = None
     if with_balance:

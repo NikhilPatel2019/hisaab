@@ -622,7 +622,8 @@ def build_parser() -> argparse.ArgumentParser:
         "sync", help="run the nightly sync now: statements, CAS, brokers, prices, revalue"
     )
     sy.add_argument(
-        "--only", help="comma-separated steps: postbox,cas,statements,brokers,prices,revalue"
+        "--only",
+        help="comma-separated steps: postbox,cas,statements,categories,brokers,prices,revalue",
     )
     sy.add_argument("--skip", help="comma-separated steps to leave out")
     sy.add_argument("--broker", help="only this broker connection (id or name)")
