@@ -108,3 +108,67 @@ def legacy_key(institution: str | None, kind: str, number: str) -> str:
 
 def is_statement_key(key: str | None) -> bool:
     return bool(key) and str(key).startswith(STATEMENT_KEY_PREFIXES)
+
+
+# The bank an IFSC belongs to, by its first four letters: for a bank the Postbox doesn't know
+# by name. Public codes from the RBI's IFSC list.
+IFSC_BANKS = {
+    "HDFC": "HDFC Bank",
+    "ICIC": "ICICI Bank",
+    "SBIN": "State Bank of India",
+    "UTIB": "Axis Bank",
+    "KKBK": "Kotak Mahindra Bank",
+    "IDFB": "IDFC FIRST Bank",
+    "YESB": "Yes Bank",
+    "INDB": "IndusInd Bank",
+    "FDRL": "Federal Bank",
+    "RATN": "RBL Bank",
+    "BARB": "Bank of Baroda",
+    "PUNB": "Punjab National Bank",
+    "CNRB": "Canara Bank",
+    "UBIN": "Union Bank of India",
+    "BKID": "Bank of India",
+    "MAHB": "Bank of Maharashtra",
+    "IOBA": "Indian Overseas Bank",
+    "IDIB": "Indian Bank",
+    "CBIN": "Central Bank of India",
+    "UCBA": "UCO Bank",
+    "PSIB": "Punjab & Sind Bank",
+    "KARB": "Karnataka Bank",
+    "KVBL": "Karur Vysya Bank",
+    "CIUB": "City Union Bank",
+    "SIBL": "South Indian Bank",
+    "TMBL": "Tamilnad Mercantile Bank",
+    "DCBL": "DCB Bank",
+    "CSBK": "CSB Bank",
+    "DLXB": "Dhanlaxmi Bank",
+    "JAKA": "Jammu & Kashmir Bank",
+    "BDBL": "Bandhan Bank",
+    "SCBL": "Standard Chartered",
+    "HSBC": "HSBC",
+    "CITI": "Citibank",
+    "DBSS": "DBS Bank India",
+    "DEUT": "Deutsche Bank",
+    "AUBL": "AU Small Finance Bank",
+    "ESFB": "Equitas Small Finance Bank",
+    "UJVN": "Ujjivan Small Finance Bank",
+    "JSFB": "Jana Small Finance Bank",
+    "SURY": "Suryoday Small Finance Bank",
+    "ESMF": "ESAF Small Finance Bank",
+    "UTKS": "Utkarsh Small Finance Bank",
+    "NESF": "North East Small Finance Bank",
+    "AIRP": "Airtel Payments Bank",
+    "PYTM": "Paytm Payments Bank",
+    "FINO": "Fino Payments Bank",
+    "IPOS": "India Post Payments Bank",
+}
+_IFSC = re.compile(r"\b([A-Z]{4})0[A-Z0-9]{6}\b")
+
+
+def bank_from_ifsc(header: str) -> str | None:
+    """The bank whose IFSC the header prints, if it's one we know."""
+    for m in _IFSC.finditer(header):
+        bank = IFSC_BANKS.get(m.group(1))
+        if bank:
+            return bank
+    return None

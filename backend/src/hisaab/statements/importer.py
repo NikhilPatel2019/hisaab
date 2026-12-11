@@ -40,7 +40,12 @@ from hisaab.secretstore import SecretBox
 from hisaab.statements import formats
 from hisaab.statements.check import Check, check
 from hisaab.statements.holder import Holder, holder_of
-from hisaab.statements.identity import account_key, is_statement_key, legacy_key
+from hisaab.statements.identity import (
+    account_key,
+    bank_from_ifsc,
+    is_statement_key,
+    legacy_key,
+)
 from hisaab.statements.model import Kind, Statement
 from hisaab.statements.words import ScanError, StatementError, read_pages
 
@@ -302,6 +307,9 @@ def resolve_account(
         chosen = doc.classified_by == MANUAL or (doc.classified_by or "").startswith("rule:")
         if account is not None and chosen:
             return account
+    if not doc.institution and doc.kind in _ACCOUNT_KINDS:
+        # A bank the Postbox doesn't know by name: its IFSC says which it is.
+        doc.institution = bank_from_ifsc(s.header)
     # The printed number is the surest sign: an account that has it takes the statement,
     # whatever the name check says.
     account = _found_by_key(session, box, doc, s)
