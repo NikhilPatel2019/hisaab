@@ -354,6 +354,24 @@ def test_overlapping_statements(logged_in: TestClient) -> None:
     assert len(ledger(c, acct)) == len(nov.txns) + len(dec.txns)
 
 
+def test_a_monthly_charge_isnt_taken_for_last_months_one(logged_in: TestClient) -> None:
+    """The same charge at the end of one month and at the start of the next is two charges."""
+    c = logged_in
+    auto_post(c)
+    acct = account(c, "Salary", mask="4321")
+    fee = "SMS ALERT CHARGES FOR THE QUARTER"
+    nov = november_bank()
+    nov = replace(nov, txns=[*nov.txns, Txn(date(2026, 11, 30), fee, -3000)])
+    dec = december_bank()
+    opening = nov.opening + sum(t.amount for t in nov.txns)
+    dec = replace(dec, opening=opening, txns=[Txn(date(2026, 12, 1), fee, -3000), *dec.txns])
+    a = read(c, upload(c, "nov.pdf", statement_pdf("sbi-savings", nov))["document_id"])
+    d = read(c, upload(c, "dec.pdf", statement_pdf("sbi-savings", dec))["document_id"])
+    assert a["status"] == d["status"] == "posted", d
+    assert (d["rows_added"], d["rows_matched"]) == (len(dec.txns), 0)
+    assert balance(c, acct) == opening + sum(t.amount for t in dec.txns)
+
+
 def test_two_equal_rows_on_one_day_stay_two(logged_in: TestClient) -> None:
     c = logged_in
     auto_post(c)
