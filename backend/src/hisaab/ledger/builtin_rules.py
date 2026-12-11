@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-PACK_VERSION = "2026-12-11.1"
+PACK_VERSION = "2026-12-12.1"
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ def _n(key: str, category: str, pattern: str, direction: str | None = None) -> B
     return Builtin(key, category, "narration", "pattern", pattern, None, direction)
 
 
-def _m(key: str, category: str, pattern: str, payee: str) -> Builtin:
+def _m(key: str, category: str, pattern: str, payee: str | None) -> Builtin:
     """A merchant, by the letters of its payee name ('^swiggy' matches 'Swiggy Limite')."""
     return Builtin(key, category, "payee", "pattern", pattern, payee)
 
@@ -410,6 +410,23 @@ PACK: list[Builtin] = [
     Builtin(
         "donation-remark", "Donations & religious", "remark", "pattern", r"donation|daan\b|\bpuja\b"
     ),
+    # --- shops known by what they sell, after every named merchant -----------------------------
+    # Local payees whose names say what they are ("… Dairy", cut to "… Dair" by UPI).
+    _m(
+        "word-grocery",
+        "Groceries",
+        r"dairy|dair$|milk|kirana|generalstore|provision|supermarket|grocer|vegetable|sabzi"
+        r"|fruits?$|freshmart",
+        None,
+    ),
+    _m(
+        "word-snacks",
+        "Snacks & drinks",
+        r"baker|sweets|mithai|juice|teastall|chaiwala|icecream|namkeen",
+        None,
+    ),
+    _m("word-dining", "Dining out", r"restaurant|dhaba|biryani|caterer|canteen|bhojanalay", None),
+    _m("word-care", "Personal care", r"salon|parlour|parlor|unisex", None),
 ]
 
 # What the built-in narration rules are called on screen.
@@ -432,4 +449,8 @@ LABELS = {
     "loan-emi": "loan EMI",
     "rent-remark": "UPI note says rent",
     "donation-remark": "UPI note says donation",
+    "word-grocery": "shop name says dairy, kirana, grocer…",
+    "word-snacks": "shop name says bakery, sweets, juice…",
+    "word-dining": "shop name says restaurant, dhaba…",
+    "word-care": "shop name says salon, parlour…",
 }

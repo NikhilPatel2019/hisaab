@@ -124,6 +124,9 @@ def test_built_in_rules_sort_new_rows_and_say_why(logged_in: TestClient) -> None
     assert pay["category"] == "Salary"
     assert tea["category"] is None and tea["why"] is None
     assert tea["payee_key"] == "cornerchai"
+    milk = add(c, bank, D, -6000, "UPI/SHREE KRISHNA DAIR/612300004444/UPI")
+    assert milk["category"] == "Groceries" and milk["payee"] == "Shree Krishna Dair"
+    assert milk["why"] == "Built-in: shop name says dairy, kirana, grocer…"
 
 
 def test_your_rule_beats_a_built_in_and_first_match_wins(logged_in: TestClient) -> None:
@@ -174,8 +177,8 @@ def test_rules_list_order_test_and_validation(logged_in: TestClient) -> None:
     c = logged_in
     k = cats(c)
     bank = account(c, "Savings")
-    add(c, bank, D, -9900, "UPI/GOKUL DAIRY/612300001111/milk")
-    add(c, bank, D, -4500, "UPI/GOKUL DAIR/612300002222/UPI")
+    add(c, bank, D, -9900, "UPI/GOKUL TAILORS/612300001111/stitching")
+    add(c, bank, D, -4500, "UPI/GOKUL TAILOR/612300002222/UPI")
     add(c, bank, D, -4500, "UPI/OTHER SHOP/612300003333/UPI", category_id=k["Shopping"])
     bad = c.post(
         "/api/rules",
@@ -188,7 +191,7 @@ def test_rules_list_order_test_and_validation(logged_in: TestClient) -> None:
         json={
             "field": "payee",
             "op": "starts",
-            "pattern": "Gokul Dair",
+            "pattern": "Gokul Tailo",
             "category_id": k["Groceries"],
         },
         headers=CSRF,
@@ -276,12 +279,12 @@ def test_learned_rule_sorts_the_same_payee_only(logged_in: TestClient) -> None:
             bank,
             D + timedelta(days=i),
             -6000,
-            f"UPI/SHREE KRISHNA DAIR{'Y' if i % 2 else ''}/61230000{i}/UPI",
+            f"UPI/SHREE KRISHNA TAILOR{'S' if i % 2 else ''}/61230000{i}/UPI",
         )
         for i in range(4)
     ]
     other = add(c, bank, D, -6000, "UPI/SHREE GANESH STORES/612399990000/UPI")
-    refund = add(c, bank, D, 6000, "UPI/SHREE KRISHNA DAIRY/612388880000/back")
+    refund = add(c, bank, D, 6000, "UPI/SHREE KRISHNA TAILORS/612388880000/back")
     r = c.patch(
         f"/api/transactions/{milk[0]['id']}",
         json={"category_id": k["Groceries"]},
@@ -300,7 +303,7 @@ def test_learned_rule_sorts_the_same_payee_only(logged_in: TestClient) -> None:
     assert now[other["id"]]["category"] is None
     assert now[refund["id"]]["category"] is None  # money in isn't the same as money out
     # Future rows from the payee are sorted as they come.
-    later = add(c, bank, D + timedelta(days=9), -6000, "UPI/SHREE KRISHNA DAIRY/612377770000/UPI")
+    later = add(c, bank, D + timedelta(days=9), -6000, "UPI/SHREE KRISHNA TAILORS/612377770000/UPI")
     assert later["category"] == "Groceries"
     learned = [x for x in c.get("/api/rules").json() if x["source"] == "learned"]
     assert len(learned) == 1 and learned[0]["rows"] == 4
