@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from hisaab.api import require_user
@@ -133,7 +133,7 @@ def found_accounts(db: Db) -> FoundAccounts:
     """The accounts the statements themselves identified, and what was filed under each."""
     found_by = or_(*(Account.external_key.startswith(p) for p in STATEMENT_KEY_PREFIXES))
     filed = func.count(StatementImport.id)
-    waiting = func.count(StatementImport.id).filter(StatementImport.status != "posted")
+    waiting = func.coalesce(func.sum(case((StatementImport.status != "posted", 1), else_=0)), 0)
     rows = db.execute(
         select(Account, filed, waiting)
         .outerjoin(StatementImport, StatementImport.account_id == Account.id)
@@ -148,7 +148,7 @@ def found_accounts(db: Db) -> FoundAccounts:
             institution=a.institution,
             kind=a.kind,
             statements=n,
-            waiting=w,
+            waiting=int(w),
         )
         for a, n, w in rows
     ]
