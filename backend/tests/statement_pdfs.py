@@ -175,6 +175,8 @@ class Spec:
     stacked: bool = False
     # True: a side panel's figure ("3.5%") printed left of each first-page row, at its height.
     sidebar: bool = False
+    # A bank name to print in place of the layout's own: a bank hisaab has no template for.
+    issuer: str | None = None
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -389,7 +391,10 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             pages.append(page)
         page, top = [], 40.0
         if first:
-            for line in lay.letterhead(spec):
+            head = lay.letterhead(spec)
+            if spec.issuer:
+                head = [spec.issuer, *head[1:]]
+            for line in head:
                 if not spec.number and spec.mask in line:
                     continue
                 page.append(Item(30, top, line))

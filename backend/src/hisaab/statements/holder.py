@@ -28,6 +28,8 @@ def holder_of(saved_name: str | None, header: str) -> Holder:
     if not parts:
         return "maybe"
     seq = _tokens(header)
+    if not seq:
+        return "maybe"  # nothing readable to compare with
     words = set(seq)
     joined = "".join(parts)
     runs = {"".join(seq[i : i + n]) for n in (2, 3) for i in range(len(seq) - n + 1)}

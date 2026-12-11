@@ -602,3 +602,53 @@ def test_no_number_printed_still_asks(logged_in: TestClient) -> None:
     si = read(c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", spec))["document_id"])
     assert si["status"] == "needs_account" and si["account_id"] is None
     assert accounts_of(c) == []
+
+
+def test_a_bank_without_a_template_still_gets_its_account(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    spec = replace(november_bank(), issuer="SAMPLE CO-OPERATIVE BANK OF NOWHERE")
+    doc = upload(c, "nov.pdf", statement_pdf("hdfc-savings", spec))
+    si = read(c, doc["document_id"])
+    assert si["format"] == "generic" and si["account_id"] is not None, si
+    [made] = accounts_of(c)
+    assert made["mask"] == "4321" and made["kind"] == "bank"
+    # Next month's statement of the same account goes to the same place.
+    si2 = read(
+        c,
+        upload(
+            c,
+            "dec.pdf",
+            statement_pdf("hdfc-savings", replace(december_bank(), issuer=spec.issuer)),
+        )["document_id"],
+    )
+    assert si2["account_id"] == si["account_id"] and len(accounts_of(c)) == 1
+
+
+def test_the_number_wins_over_the_name(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    first = read(
+        c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))["document_id"]
+    )
+    assert first["account_id"] is not None
+    # A name saved later that the statement doesn't carry: the account's own number still files it.
+    c.put("/api/statement-passwords/facts", json={"name": "Asha Verma"}, headers=CSRF)
+    dec = read(
+        c, upload(c, "dec.pdf", statement_pdf("hdfc-savings", december_bank()))["document_id"]
+    )
+    assert dec["account_id"] == first["account_id"]
+
+
+def test_same_last_four_at_another_bank_is_another_account(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    icici = read(
+        c, upload(c, "a.pdf", statement_pdf("icici-card", november_card("1234")))["document_id"]
+    )
+    hdfc = read(
+        c, upload(c, "b.pdf", statement_pdf("hdfc-card", november_card("1234")))["document_id"]
+    )
+    assert None not in (icici["account_id"], hdfc["account_id"])
+    assert icici["account_id"] != hdfc["account_id"]
+    assert len(accounts_of(c)) == 2

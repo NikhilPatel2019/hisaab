@@ -231,7 +231,8 @@ def _amount_text(ws: Sequence[Word] | None) -> str:
     # The money, not a reward-points figure printed just before it: the last one with paise
     # or commas, else the first number there is.
     money = [i for i in numbers if is_amount(_RUPEE_PREFIX.sub("", tokens[i]))]
-    first = money[-1] if money else numbers[0]
+    paise = [i for i in money if re.search(r"\.\d{2}$", tokens[i])]
+    first = (paise or money or numbers)[-1 if (paise or money) else 0]
     sign = "".join(t for t in tokens[:first] if t in ("+", "-"))
     number = _RUPEE_PREFIX.sub("", tokens[first])
     after = [t for t in tokens[first + 1 :] if _token(t) in _MARKERS]
