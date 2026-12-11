@@ -76,15 +76,29 @@ INSTITUTIONS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 
 KNOWN_SENDER_DOMAINS = tuple(d for _, domains, _ in INSTITUTIONS for d in domains)
 
+CAS_SENDERS = ("cdslstatement.com", "nsdl.co.in", "nsdl.com", "camsonline.com", "kfintech.com")
+# The marks the CAS reader (casparser) identifies a statement by: CAMS's and KFintech's
+# watermark codes, NSDL's title, and CDSL's name next to a CAS ID.
+CAS_MARKS = (
+    r"CAMSCASWS",
+    r"KFINCASWS",
+    r"NSDL\s+Consolidated\s+Account\s+Statement",
+    r"About\s+NSDL",
+    r"Central\s+Depository\s+Services\s*\(India\)\s*Limited.*CAS\s*ID",
+    r"CAS\s*ID.*Central\s+Depository\s+Services\s*\(India\)\s*Limited",
+)
+
 # (rule name, kind, text patterns, filename patterns, sender domains). All text patterns are
 # case-insensitive; a rule matches when any of its patterns does.
 KINDS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]], ...] = (
     (
+        # Only a consolidated statement, as the CAS reader recognises one: a registrar's or a
+        # depository's own marks. A per-fund mail or a broker's holding statement isn't one.
         "cas",
         "cas",
-        (r"Consolidated\s+Account\s+Statement", r"\bCAS\b.*(?:CDSL|NSDL|CAMS|KFin)"),
+        CAS_MARKS,
         (r"\bcas\b", r"consolidated"),
-        ("cdslstatement.com", "nsdl.co.in", "nsdl.com", "camsonline.com", "kfintech.com"),
+        CAS_SENDERS,
     ),
     (
         "tax",
@@ -140,6 +154,15 @@ KINDS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]],
             r"premium[\s_-]*(?:receipt|certificate|paid)",
         ),
         (),
+    ),
+    (
+        # Registrars' and depositories' other mail: a fund's account statement after a
+        # purchase or SIP, a holding statement, a notice. Kept, not read as a CAS.
+        "registrar",
+        "other",
+        (),
+        (),
+        CAS_SENDERS,
     ),
     (
         "bank_statement",
@@ -277,6 +300,11 @@ _KIND_FOR_ACCOUNT = {
 }
 
 
+def account_kinds_for(kind: str) -> tuple[str, ...]:
+    """The kinds of account a document of this kind can belong to."""
+    return _KIND_FOR_ACCOUNT.get(kind, ())
+
+
 def match_account(
     kind: str, text: str | None, institution: str | None, accounts: Sequence[Account]
 ) -> int | None:
@@ -354,6 +382,9 @@ def classify(
         by_text = any(re.search(p, hay_text, re.IGNORECASE | re.DOTALL) for p in text_pats)
         by_name = any(re.search(p, hay_name, re.IGNORECASE) for p in name_pats)
         by_sender = _domain_matches(domain, domains)
+        if name == "cas" and hay_text.strip():
+            # With the text to go by, only its marks make a CAS, not who sent it or its name.
+            by_sender = by_name = False
         # Text is strongest. A file name alone isn't enough for the generic "statement"
         # rule unless the sender is a known institution.
         if by_text or by_sender or (by_name and (name != "bank_statement" or out.institution)):

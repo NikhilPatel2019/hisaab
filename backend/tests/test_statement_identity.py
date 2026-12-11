@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -16,7 +18,7 @@ from hisaab.models import Account, Document
 from hisaab.statements import importer
 from hisaab.statements.engine import _unrounded
 from hisaab.statements.holder import holder_of
-from hisaab.statements.identity import find_number, legacy_key
+from hisaab.statements.identity import bank_from_ifsc, find_number, legacy_key
 from hisaab.statements.model import Statement
 from hisaab.statements.words import Line, Word
 
@@ -171,3 +173,59 @@ def test_only_the_one_account_at_a_bank_doesnt_learn_another_number(
     with _session(settings) as s:
         old = s.get(Account, mine)
         assert old is not None and old.mask is None and old.external_key is None
+
+
+def test_bank_from_ifsc() -> None:
+    assert bank_from_ifsc("Branch : Sample Road IFSC Code : KVBL0001234 MICR 600000000") == (
+        "Karur Vysya Bank"
+    )
+    assert bank_from_ifsc("IFSC: AUBL0002345") == "AU Small Finance Bank"
+    assert bank_from_ifsc("IFSC: ZZZZ0001234") is None  # not one we know
+    assert bank_from_ifsc("Ref KVBL123 and HDFC Bank") is None  # not an IFSC's shape
+
+
+def test_an_unknown_banks_account_is_named_from_its_ifsc(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c, False)
+    spec = replace(november_bank(), issuer="SAMPLE BANK OF NOWHERE LIMITED", ifsc="KVBL0001234")
+    si = read(c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", spec))["document_id"])
+    [made] = accounts_of(c)
+    assert si["account_id"] == made["id"]
+    assert made["institution"] == "Karur Vysya Bank"
+    assert made["name"] == "Karur Vysya Account ··4321"
+
+
+def test_a_failed_save_logs_no_account_name_or_digits(
+    logged_in: TestClient,
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    c = logged_in
+    auto_post(c, False)
+    first = read(
+        c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))["document_id"]
+    )
+    box = c.app.state.secret_box  # type: ignore[attr-defined]
+    with _session(settings) as s:
+        taken = s.get(Account, first["account_id"])
+        assert taken is not None
+        key = taken.external_key
+
+    def clashing(session: Session, *_: object) -> Account:
+        # Saving an account that clashes with one already there fails inside the database.
+        account = Account(name="Sample Leaky ··4321", kind="bank", mask="4321", external_key=key)
+        session.add(account)
+        session.flush()
+        return account
+
+    monkeypatch.setattr(importer, "_found_by_key", lambda *_: None)
+    monkeypatch.setattr(importer, "_create_for", clashing)
+    upload(c, "dec.pdf", statement_pdf("hdfc-savings", december_bank()))
+    caplog.clear()
+    with _session(settings) as s:
+        summary = importer.import_pending(s, Vault(settings.vault_dir), box, auto_post=False)
+    assert summary.failed == 1
+    assert "failed (IntegrityError)" in caplog.text
+    assert "Leaky" not in caplog.text and "4321" not in caplog.text

@@ -24,7 +24,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from hisaab.docs import passwords
-from hisaab.docs.classify import classify, detect_institution, sender_domain
+from hisaab.docs.classify import (
+    account_kinds_for,
+    classify,
+    detect_institution,
+    sender_domain,
+)
 from hisaab.docs.pdf import NotAPdf, PdfInfo, first_that_opens, inspect
 from hisaab.docs.vault import Vault, VaultError, sha256_of
 from hisaab.models import Account, DocRule, Document, DocumentSighting
@@ -183,11 +188,21 @@ def apply_classification(doc: Document, text: str | None, ctx: Context) -> None:
         rules=ctx.rules,
         accounts=ctx.accounts,
     )
+    # Filing again keeps what the document already has when the rules find nothing better:
+    # an account an importer linked it to, or the exact period it read. Guesses from the
+    # first page's text mustn't undo either.
+    account_id = c.account_id
+    if account_id is None and doc.account_id is not None:
+        held = next((a for a in ctx.accounts if a.id == doc.account_id), None)
+        if held is not None and not held.archived and held.kind in account_kinds_for(c.kind):
+            account_id = held.id
+    same_kind = doc.kind == c.kind and doc.period_start is not None
     doc.kind = c.kind
     doc.institution = c.institution
-    doc.account_id = c.account_id
-    doc.period_start = c.period_start
-    doc.period_end = c.period_end
+    doc.account_id = account_id
+    if not same_kind:
+        doc.period_start = c.period_start
+        doc.period_end = c.period_end
     doc.classified_by = c.classified_by
     doc.status = status_for(doc)
 

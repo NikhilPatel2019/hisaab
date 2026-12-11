@@ -208,7 +208,12 @@ def fake_casparser(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def cas_pdf(marker: str) -> bytes:
     return make_pdf(
-        ["CONSOLIDATED ACCOUNT STATEMENT", "Central Depository Services (India) Limited", marker]
+        [
+            "CONSOLIDATED ACCOUNT STATEMENT",
+            "Central Depository Services (India) Limited",
+            "CAS ID: SAMPLE0001",
+            marker,
+        ]
     )
 
 

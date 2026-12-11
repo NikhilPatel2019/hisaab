@@ -177,6 +177,8 @@ class Spec:
     sidebar: bool = False
     # A bank name to print in place of the layout's own: a bank hisaab has no template for.
     issuer: str | None = None
+    # A line with the branch's IFSC, printed under the letterhead.
+    ifsc: str | None = None
 
 
 def _wrap(text: str, n: int) -> list[str]:
@@ -394,6 +396,8 @@ def bank_pdf(fmt: str, spec: Spec, *, password: str | None = None) -> bytes:
             head = lay.letterhead(spec)
             if spec.issuer:
                 head = [spec.issuer, *head[1:]]
+            if spec.ifsc:
+                head = [*head, f"IFSC : {spec.ifsc}"]
             for line in head:
                 if not spec.number and spec.mask in line:
                     continue

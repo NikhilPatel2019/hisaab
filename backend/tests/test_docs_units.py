@@ -11,9 +11,10 @@ import pytest
 
 from hisaab.docs import passwords
 from hisaab.docs.classify import classify, find_masks, find_period, is_known_sender
+from hisaab.docs.ingest import Context, apply_classification
 from hisaab.docs.pdf import NotAPdf, decrypted_copy, first_that_opens, inspect, try_password
 from hisaab.docs.vault import Vault, VaultError, sha256_of
-from hisaab.models import Account, DocRule
+from hisaab.models import Account, DocRule, Document
 
 from .pdfs import bank_statement, card_statement, cas, lock, make_pdf
 
@@ -234,3 +235,72 @@ def test_masks_and_known_senders() -> None:
     assert is_known_sender("Statements <estatement@mail.hdfcbank.net>")
     assert not is_known_sender("offers@shop.example")
     assert is_known_sender("offers@shop.example", ["shop.example"])
+
+
+@pytest.mark.parametrize(
+    ("lines", "sender", "kind"),
+    [
+        # A registrar's consolidated statement carries its watermark code.
+        (
+            ["CAMSCASWS-000123", "Consolidated Account Statement"],
+            "donotreply@camsonline.com",
+            "cas",
+        ),
+        (["KFINCASWS-000456", "Consolidated Account Statement"], "samplecas@kfintech.com", "cas"),
+        (["NSDL Consolidated Account Statement", "Sample Period"], "nsdl-cas@nsdl.co.in", "cas"),
+        (
+            ["Central Depository Services (India) Limited", "CAS ID: SAMPLE01"],
+            "ecas@cdslstatement.com",
+            "cas",
+        ),
+        # A fund's own account statement after a purchase or SIP, from the same registrars.
+        (["Sample Mutual Fund", "Account Statement", "SIP purchase"], "a@camsonline.com", "other"),
+        (["Statement of Account", "Sample Fund SIP"], "b@kfintech.com", "other"),
+        # A depository's other mail.
+        (["Sample notice about your demat account"], "info@nsdl.co.in", "other"),
+        # A broker's own holding statement calls itself consolidated, but isn't a CAS.
+        (
+            ["Consolidated Account Statement", "Holding Statement", "DP ID 12081600"],
+            "statements@zerodha.com",
+            "broker",
+        ),
+    ],
+)
+def test_only_a_real_consolidated_statement_is_filed_as_cas(
+    lines: list[str], sender: str, kind: str
+) -> None:
+    assert classify(text=_text(lines), sender=sender, filename="statement.pdf").kind == kind
+
+
+def test_a_locked_file_from_a_registrar_is_taken_for_a_cas_until_it_opens() -> None:
+    c = classify(text=None, sender="donotreply@camsonline.com", filename="statement.pdf")
+    assert c.kind == "cas"
+
+
+def test_filing_again_keeps_the_account_and_period_an_importer_set() -> None:
+    held = Account(id=7, name="Savings", kind="bank", mask="9999", archived=False)
+    ctx = Context(rules=[], accounts=[held])
+    doc = Document(
+        kind="bank_statement",
+        account_id=7,
+        period_start=date(2026, 4, 1),
+        period_end=date(2026, 4, 30),
+        filename="x.pdf",
+        status="filed",
+        encrypted=False,
+    )
+    # The first page alone names no account and no period the rules can find.
+    apply_classification(doc, _text(["Statement of Account", "Sample text"]), ctx)
+    assert (doc.kind, doc.account_id) == ("bank_statement", 7)
+    assert (doc.period_start, doc.period_end) == (date(2026, 4, 1), date(2026, 4, 30))
+
+    # Refiled as something no account holds, it lets go of both.
+    apply_classification(doc, _text(["A letter about nothing"]), ctx)
+    assert (doc.kind, doc.account_id, doc.period_start) == ("unknown", None, None)
+
+
+def test_filing_again_lets_go_of_an_archived_account() -> None:
+    gone = Account(id=8, name="Old", kind="bank", mask="1111", archived=True)
+    doc = Document(kind="bank_statement", account_id=8, filename="x.pdf", encrypted=False)
+    apply_classification(doc, _text(["Statement of Account"]), Context(rules=[], accounts=[gone]))
+    assert doc.account_id is None

@@ -201,7 +201,8 @@ def get_portfolio(request: Request, db: Db, account_id: int | None = None) -> Po
     q = (
         select(CasImport, Document.filename)
         .join(Document, Document.id == CasImport.document_id)
-        .where(CasImport.status != "ok")
+        # A document refiled as something else since isn't a CAS problem any more.
+        .where(CasImport.status != "ok", Document.kind == "cas")
         .order_by(CasImport.period_end.desc(), CasImport.id.desc())
         .limit(20)
     )
