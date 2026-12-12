@@ -9,15 +9,15 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from hisaab.api import require_user
 from hisaab.db import get_session
-from hisaab.ledger import balances, csvimport
+from hisaab.ledger import balances, csvimport, rules
 from hisaab.ledger.backup import export_all, ledger_is_empty
 from hisaab.ledger.demo import load_demo, remove_demo
-from hisaab.ledger.text import guess_payee
+from hisaab.ledger.payee import clean
 from hisaab.models import (
     ACCOUNT_KINDS,
     CATEGORY_KINDS,
@@ -26,8 +26,10 @@ from hisaab.models import (
     BalanceSnapshot,
     Category,
     ImportBatch,
+    Rule,
     Transaction,
 )
+from hisaab.secretstore import SecretBox
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 Db = Annotated[Session, Depends(get_session)]
@@ -53,6 +55,15 @@ assert set(CategoryKind.__args__) == set(CATEGORY_KINDS)  # type: ignore[attr-de
 
 def today(request: Request) -> date:
     return datetime.now(ZoneInfo(request.app.state.settings.timezone)).date()
+
+
+def box_of(request: Request) -> SecretBox | None:
+    box: SecretBox | None = request.app.state.secret_box
+    return box
+
+
+def own_name(request: Request, db: Session) -> str | None:
+    return rules.own_name_of(db, box_of(request))
 
 
 def _get(db: Session, model: type[Any], id_: int, what: str) -> Any:
@@ -204,19 +215,62 @@ class CategoryOut(BaseModel):
     name: str
     kind: CategoryKind
     parent_id: int | None
+    group_name: str | None
+    hidden: bool
+    transactions: int
+    rules: int
 
 
 class CategoryIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     kind: CategoryKind
+    group_name: str | None = Field(default=None, max_length=40)
+
+
+class CategoryPatch(_Patch):
+    not_null = ("name", "hidden")
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    group_name: str | None = Field(default=None, max_length=40)
+    hidden: bool | None = None
+
+
+class MergeIn(BaseModel):
+    into_id: int
+
+
+def _category_out(db: Session, c: Category) -> CategoryOut:
+    return _categories_out(db, [c])[0]
+
+
+def _categories_out(db: Session, cats: list[Category]) -> list[CategoryOut]:
+    txns = dict(
+        db.execute(
+            select(Transaction.category_id, func.count())
+            .where(Transaction.category_id.is_not(None))
+            .group_by(Transaction.category_id)
+        ).all()
+    )
+    used = dict(db.execute(select(Rule.category_id, func.count()).group_by(Rule.category_id)).all())
+    return [
+        CategoryOut(
+            id=c.id,
+            name=c.name,
+            kind=c.kind,  # type: ignore[arg-type]
+            parent_id=c.parent_id,
+            group_name=c.group_name,
+            hidden=bool(c.hidden),
+            transactions=int(txns.get(c.id, 0)),
+            rules=int(used.get(c.id, 0)),
+        )
+        for c in cats
+    ]
 
 
 @router.get("/categories")
 def list_categories(db: Db) -> list[CategoryOut]:
-    return [
-        CategoryOut(id=c.id, name=c.name, kind=c.kind, parent_id=c.parent_id)  # type: ignore[arg-type]
-        for c in db.scalars(select(Category).order_by(Category.kind, Category.name))
-    ]
+    return _categories_out(
+        db, list(db.scalars(select(Category).order_by(Category.kind, Category.name)))
+    )
 
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED)
@@ -224,10 +278,53 @@ def create_category(body: CategoryIn, db: Db) -> CategoryOut:
     name = body.name.strip()
     if db.scalar(select(Category).where(Category.kind == body.kind, Category.name == name)):
         raise HTTPException(status.HTTP_409_CONFLICT, "That category already exists.")
-    c = Category(name=name, kind=body.kind)
+    group = (body.group_name or "").strip() or None
+    c = Category(name=name, kind=body.kind, group_name=group, hidden=False)
     db.add(c)
     db.commit()
-    return CategoryOut(id=c.id, name=c.name, kind=body.kind, parent_id=None)
+    return _category_out(db, c)
+
+
+@router.patch("/categories/{category_id}")
+def update_category(category_id: int, body: CategoryPatch, db: Db) -> CategoryOut:
+    c: Category = _get(db, Category, category_id, "category")
+    changes = body.model_dump(exclude_unset=True)
+    if "name" in changes:
+        name = changes["name"].strip()
+        clash = db.scalar(
+            select(Category).where(
+                Category.kind == c.kind, Category.name == name, Category.id != c.id
+            )
+        )
+        if clash is not None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "Another category has that name. Merge them instead."
+            )
+        c.name = name
+    if "group_name" in changes:
+        c.group_name = (changes["group_name"] or "").strip() or None
+    if "hidden" in changes:
+        c.hidden = changes["hidden"]
+    db.commit()
+    return _category_out(db, c)
+
+
+@router.post("/categories/{category_id}/merge")
+def merge_category(category_id: int, body: MergeIn, db: Db) -> CategoryOut:
+    """Move every row and rule of this category into another one, then remove this one."""
+    src: Category = _get(db, Category, category_id, "category")
+    dst: Category = _get(db, Category, body.into_id, "category")
+    if src.id == dst.id:
+        raise HTTPException(422, "Pick a different category to merge into.")
+    if src.kind != dst.kind:
+        raise HTTPException(422, "Only categories of the same kind can be merged.")
+    db.execute(
+        update(Transaction).where(Transaction.category_id == src.id).values(category_id=dst.id)
+    )
+    db.execute(update(Rule).where(Rule.category_id == src.id).values(category_id=dst.id))
+    db.delete(src)
+    db.commit()
+    return _category_out(db, dst)
 
 
 # --- transactions ---------------------------------------------------------------------------
@@ -248,6 +345,16 @@ class TxnOut(BaseModel):
     notes: str | None
     source: str
     import_id: int | None
+    category_source: Literal["manual", "rule", "transfer"] | None = None
+    rule_id: int | None = None
+    why: str | None = Field(default=None, description="Why the row has its category.")
+    transfer_peer_id: int | None = None
+    peer_account: str | None = None
+    payee_key: str | None = None
+    # Only in the answer to a category change: rows from the same payee "also the others"
+    # would sort, and (after make_rule) how many it did.
+    others_same_payee: int | None = None
+    learned: int | None = None
 
 
 class TxnPage(BaseModel):
@@ -274,6 +381,10 @@ class TxnPatch(_Patch):
     payee: str | None = Field(default=None, max_length=200)
     category_id: int | None = None
     notes: str | None = None
+    make_rule: bool | None = Field(
+        default=None,
+        description="Also sort the other rows from this payee, and future ones, the same way.",
+    )
 
 
 def _txn_query() -> Any:
@@ -284,7 +395,53 @@ def _txn_query() -> Any:
     )
 
 
-def _txn_out(t: Transaction, account: str, cat: str | None, kind: str | None) -> TxnOut:
+class _Why:
+    """Rule labels and the accounts of transfer halves, for a page of rows."""
+
+    def __init__(self, db: Session, txns: list[Transaction]) -> None:
+        rule_ids = {t.rule_id for t in txns if t.rule_id is not None}
+        self.rules = (
+            {
+                r.id: rules.rule_label(r)
+                for r in db.scalars(select(Rule).where(Rule.id.in_(rule_ids)))
+            }
+            if rule_ids
+            else {}
+        )
+        peer_ids = {t.transfer_peer_id for t in txns if t.transfer_peer_id not in (None, t.id)}
+        self.peers: dict[int, str] = (
+            {
+                i: name
+                for i, name in db.execute(
+                    select(Transaction.id, Account.name)
+                    .join(Account, Transaction.account_id == Account.id)
+                    .where(Transaction.id.in_(peer_ids))
+                )
+            }
+            if peer_ids
+            else {}
+        )
+
+    def of(self, t: Transaction) -> tuple[str | None, int | None, str | None]:
+        peer = t.transfer_peer_id if t.transfer_peer_id != t.id else None
+        peer_account = self.peers.get(peer) if peer is not None else None
+        if t.category_source == "manual":
+            return "You", peer, peer_account
+        if t.category_source == "transfer":
+            return (
+                (f"Transfer → {peer_account}" if peer_account else "Transfer"),
+                peer,
+                peer_account,
+            )
+        if t.category_source == "rule":
+            return self.rules.get(t.rule_id or 0, "A rule"), peer, peer_account
+        return None, peer, peer_account
+
+
+def _txn_out(
+    t: Transaction, account: str, cat: str | None, kind: str | None, why: _Why | None = None
+) -> TxnOut:
+    reason, peer, peer_account = why.of(t) if why is not None else (None, None, None)
     return TxnOut(
         id=t.id,
         account_id=t.account_id,
@@ -300,6 +457,12 @@ def _txn_out(t: Transaction, account: str, cat: str | None, kind: str | None) ->
         notes=t.notes,
         source=t.source,
         import_id=t.import_id,
+        category_source=t.category_source,  # type: ignore[arg-type]
+        rule_id=t.rule_id,
+        why=reason,
+        transfer_peer_id=peer,
+        peer_account=peer_account,
+        payee_key=t.payee_key or None,
     )
 
 
@@ -348,7 +511,12 @@ def list_transactions(
         .limit(limit)
         .offset(offset)
     ).all()
-    return TxnPage(items=[_txn_out(*r) for r in rows], total=int(total), sum_paise=int(total_sum))
+    why = _Why(db, [r[0] for r in rows])
+    return TxnPage(
+        items=[_txn_out(r[0], r[1], r[2], r[3], why=why) for r in rows],
+        total=int(total),
+        sum_paise=int(total_sum),
+    )
 
 
 def _check_category(db: Session, category_id: int | None) -> None:
@@ -358,11 +526,11 @@ def _check_category(db: Session, category_id: int | None) -> None:
 
 def _one_txn(db: Session, txn_id: int) -> TxnOut:
     row = db.execute(_txn_query().where(Transaction.id == txn_id)).one()
-    return _txn_out(*row)
+    return _txn_out(row[0], row[1], row[2], row[3], why=_Why(db, [row[0]]))
 
 
 @router.post("/transactions", status_code=status.HTTP_201_CREATED)
-def create_transaction(body: TxnIn, db: Db) -> TxnOut:
+def create_transaction(body: TxnIn, request: Request, db: Db) -> TxnOut:
     account = _get(db, Account, body.account_id, "account")
     if account.tracking != "transactions":
         raise HTTPException(
@@ -372,32 +540,208 @@ def create_transaction(body: TxnIn, db: Db) -> TxnOut:
             else "This account's value comes from your CAS and market prices.",
         )
     _check_category(db, body.category_id)
+    cp = clean(body.description)
     t = Transaction(
         **body.model_dump(exclude={"payee"}),
-        payee=body.payee or guess_payee(body.description),
+        payee=body.payee or cp.payee,
+        payee_key=cp.key or "",
+        upi_remark=cp.remark,
+        category_source="manual" if body.category_id is not None else None,
         source="manual",
     )
     db.add(t)
+    db.flush()
+    if t.category_source is None:
+        rules.sort_new(db, [t.id], box_of(request))
     db.commit()
     return _one_txn(db, t.id)
 
 
 @router.patch("/transactions/{txn_id}")
-def update_transaction(txn_id: int, body: TxnPatch, db: Db) -> TxnOut:
-    t = _get(db, Transaction, txn_id, "transaction")
-    changes = body.model_dump(exclude_unset=True)
+def update_transaction(txn_id: int, body: TxnPatch, request: Request, db: Db) -> TxnOut:
+    """A category you set is yours: no rule changes it. With make_rule, the other rows from
+    the same payee (the same way round) and future ones get it too, by a rule you can see."""
+    t: Transaction = _get(db, Transaction, txn_id, "transaction")
+    changes = body.model_dump(exclude_unset=True, exclude={"make_rule"})
     if "category_id" in changes:
         _check_category(db, changes["category_id"])
     for k, v in changes.items():
         setattr(t, k, v)
+    if "category_id" in changes:
+        t.category_source, t.rule_id = "manual", None
+    if "description" in changes:
+        cp = clean(t.description)
+        t.payee_key, t.upi_remark = cp.key or "", cp.remark
+    db.flush()
+    others = learned = None
+    if body.make_rule:
+        if t.category_id is None:
+            raise HTTPException(422, "Pick a category first.")
+        try:
+            _rule, res = rules.learn(db, t, t.category_id, own_name(request, db))
+        except rules.RuleProblem as exc:
+            raise HTTPException(422, str(exc)) from exc
+        learned = res.changed
+    elif "category_id" in changes and t.category_id is not None:
+        others = rules.others_like(db, t)
+    db.commit()
+    out = _one_txn(db, t.id)
+    out.others_same_payee, out.learned = others, learned
+    return out
+
+
+@router.delete("/transactions/{txn_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transaction(txn_id: int, request: Request, db: Db) -> None:
+    t = _get(db, Transaction, txn_id, "transaction")
+    released = rules.release_peers(db, [t.id])
+    db.delete(t)
+    db.flush()
+    rules.apply(db, own_name=own_name(request, db), ids=released)
+    db.commit()
+
+
+class PairIn(BaseModel):
+    other_id: int
+
+
+@router.post("/transactions/{txn_id}/pair")
+def pair_transactions(txn_id: int, body: PairIn, db: Db) -> TxnOut:
+    """These two rows are one transfer between your accounts."""
+    a = _get(db, Transaction, txn_id, "transaction")
+    b = _get(db, Transaction, body.other_id, "transaction")
+    try:
+        rules.pair(db, a, b)
+    except rules.RuleProblem as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return _one_txn(db, a.id)
+
+
+@router.delete("/transactions/{txn_id}/pair")
+def unpair_transactions(txn_id: int, request: Request, db: Db) -> TxnOut:
+    """Not a transfer after all: both halves are sorted by the rules again, and aren't paired
+    again by themselves."""
+    t = _get(db, Transaction, txn_id, "transaction")
+    if t.transfer_peer_id in (None, t.id):
+        raise HTTPException(422, "This row isn't paired.")
+    rules.unpair(db, t, own_name(request, db))
     db.commit()
     return _one_txn(db, t.id)
 
 
-@router.delete("/transactions/{txn_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_transaction(txn_id: int, db: Db) -> None:
-    db.delete(_get(db, Transaction, txn_id, "transaction"))
+# --- sorting by payee -----------------------------------------------------------------------
+
+
+class UnsortedGroup(BaseModel):
+    payee_key: str
+    direction: Literal["in", "out"]
+    payee: str | None
+    count: int
+    total_paise: int
+    sample: str
+    last_on: date
+    accounts: list[str]
+
+
+class UnsortedGroups(BaseModel):
+    rows_total: int
+    rows_unsorted: int
+    groups_total: int
+    groups: list[UnsortedGroup]
+
+
+@router.get("/transactions/unsorted-groups")
+def unsorted_groups(db: Db, limit: Annotated[int, Query(ge=1, le=500)] = 100) -> UnsortedGroups:
+    """Rows not sorted yet, grouped by payee (the same way round), biggest group first."""
+    rules.fill_keys(db)
     db.commit()
+    direction = case((Transaction.amount_paise < 0, "out"), else_="in")
+    unsorted = Transaction.category_id.is_(None)
+    total = db.scalar(select(func.count()).select_from(Transaction)) or 0
+    left = db.scalar(select(func.count()).select_from(Transaction).where(unsorted)) or 0
+    grouped = db.execute(
+        select(
+            Transaction.payee_key,
+            direction,
+            func.count(),
+            func.sum(Transaction.amount_paise),
+            func.max(Transaction.posted_on),
+        )
+        .where(unsorted, Transaction.payee_key.is_not(None), Transaction.payee_key != "")
+        .group_by(Transaction.payee_key, direction)
+        .order_by(func.count().desc(), func.sum(Transaction.amount_paise))
+    ).all()
+    groups = []
+    for key, way, n, amount, last in grouped[:limit]:
+        sign = Transaction.amount_paise < 0 if way == "out" else Transaction.amount_paise >= 0
+        latest = db.execute(
+            select(Transaction, Account.name)
+            .join(Account, Transaction.account_id == Account.id)
+            .where(unsorted, Transaction.payee_key == key, sign)
+            .order_by(Transaction.posted_on.desc(), Transaction.id.desc())
+            .limit(1)
+        ).one()
+        names = db.scalars(
+            select(Account.name)
+            .join(Transaction, Transaction.account_id == Account.id)
+            .where(unsorted, Transaction.payee_key == key, sign)
+            .distinct()
+        ).all()
+        groups.append(
+            UnsortedGroup(
+                payee_key=key,
+                direction=way,
+                payee=latest[0].payee,
+                count=int(n),
+                total_paise=int(amount or 0),
+                sample=latest[0].description,
+                last_on=last,
+                accounts=sorted(names),
+            )
+        )
+    return UnsortedGroups(
+        rows_total=int(total), rows_unsorted=int(left), groups_total=len(grouped), groups=groups
+    )
+
+
+class SortGroupIn(BaseModel):
+    payee_key: str = Field(min_length=1, max_length=12)
+    direction: Literal["in", "out"]
+    category_id: int
+
+
+class SortGroupOut(BaseModel):
+    sorted: int
+    rule_id: int
+    rule: str
+
+
+@router.post("/transactions/sort-group")
+def sort_group(body: SortGroupIn, request: Request, db: Db) -> SortGroupOut:
+    """Pick a category for every unsorted row from this payee, and make a rule for future ones."""
+    _check_category(db, body.category_id)
+    sign = (
+        Transaction.amount_paise < 0 if body.direction == "out" else Transaction.amount_paise >= 0
+    )
+    group = select(Transaction).where(
+        Transaction.category_id.is_(None), Transaction.payee_key == body.payee_key, sign
+    )
+    latest = db.scalar(group.order_by(Transaction.posted_on.desc(), Transaction.id.desc()))
+    if latest is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nothing left to sort from this payee.")
+    try:
+        rule, _res = rules.learn(db, latest, body.category_id, own_name(request, db))
+    except rules.RuleProblem as exc:
+        raise HTTPException(422, str(exc)) from exc
+    # Rows the rule didn't reach (this one, ones you cleared by hand) are yours to sort here.
+    for t in db.scalars(group):
+        t.category_id, t.category_source, t.rule_id = body.category_id, "rule", rule.id
+    db.flush()
+    n = db.scalar(
+        select(func.count()).select_from(Transaction).where(Transaction.rule_id == rule.id)
+    )
+    db.commit()
+    return SortGroupOut(sorted=int(n or 0), rule_id=rule.id, rule=rules.rule_label(rule))
 
 
 # --- balance snapshots ----------------------------------------------------------------------
@@ -518,12 +862,14 @@ def preview_import(body: ImportRequest, db: Db) -> csvimport.Preview:
 
 
 @router.post("/imports", status_code=status.HTTP_201_CREATED)
-def run_import(body: ImportRequest, db: Db) -> csvimport.ImportResult:
+def run_import(body: ImportRequest, request: Request, db: Db) -> csvimport.ImportResult:
     account = _import_account(db, body.account_id)
     if body.mapping is None:
         raise HTTPException(422, "Preview first to get a mapping.")
     try:
-        return csvimport.run_import(db, account, body.filename, body.content, body.mapping)
+        return csvimport.run_import(
+            db, account, body.filename, body.content, body.mapping, box_of(request)
+        )
     except csvimport.ImportProblem as exc:
         db.rollback()
         raise HTTPException(422, str(exc)) from exc
@@ -576,9 +922,12 @@ def undo_import(import_id: int, db: Db) -> UndoResult:
         if removed is not None:
             return UndoResult(transactions_removed=removed)
     txns = list(db.scalars(select(Transaction).where(Transaction.import_id == batch.id)))
+    released = rules.release_peers(db, [t.id for t in txns])
     for t in txns:
         db.delete(t)
     db.delete(batch)
+    db.flush()
+    rules.apply(db, ids=released)
     db.commit()
     return UndoResult(transactions_removed=len(txns))
 

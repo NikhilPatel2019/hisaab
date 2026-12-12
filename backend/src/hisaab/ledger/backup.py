@@ -19,12 +19,14 @@ from hisaab.models import (
     BalanceSnapshot,
     Category,
     ImportBatch,
+    Rule,
     StatementImport,
     Transaction,
 )
 
 FORMAT = "hisaab-backup"
-VERSION = 1
+# 2: category groups, rules, and why each row has its category (M6).
+VERSION = 2
 
 _ACCOUNT_FIELDS = [
     "id",
@@ -52,6 +54,27 @@ _TXN_FIELDS = [
     "source",
     "import_id",
     "dedupe_hash",
+    "category_source",
+    "rule_id",
+    "transfer_peer_id",
+    "payee_key",
+    "upi_remark",
+]
+_RULE_FIELDS = [
+    "id",
+    "source",
+    "position",
+    "enabled",
+    "field",
+    "op",
+    "pattern",
+    "account_id",
+    "direction",
+    "min_paise",
+    "max_paise",
+    "category_id",
+    "set_payee",
+    "hits",
 ]
 _IMPORT_FIELDS = [
     "id",
@@ -86,9 +109,21 @@ def export_all(session: Session) -> dict[str, Any]:
         "app_version": __version__,
         "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "categories": [
-            _row(c, ["id", "name", "kind", "parent_id"])
+            _row(c, ["id", "name", "kind", "parent_id", "group_name", "hidden"])
             for c in session.scalars(select(Category).order_by(Category.id))
         ],
+        # Your own rules; built-in ones come with the app, only which you switched off.
+        "rules": [
+            _row(r, _RULE_FIELDS)
+            for r in session.scalars(select(Rule).where(Rule.source != "builtin").order_by(Rule.id))
+        ],
+        "builtin_rules_off": sorted(
+            k
+            for k in session.scalars(
+                select(Rule.builtin_key).where(Rule.source == "builtin", Rule.enabled.is_(False))
+            )
+            if k
+        ),
         "accounts": [
             _row(a, _ACCOUNT_FIELDS) for a in session.scalars(select(Account).order_by(Account.id))
         ],
@@ -144,6 +179,10 @@ def restore_all(session: Session, data: dict[str, Any], replace: bool = False) -
             session.flush()
             existing[(cat.kind, cat.name)] = cat
         cat_map[c["id"]] = cat.id
+        if "group_name" in c:
+            cat.group_name = c["group_name"]
+        if "hidden" in c:
+            cat.hidden = bool(c["hidden"])
         if c.get("parent_id"):
             pending_parents.append((cat, c["parent_id"]))
     for cat, old_parent in pending_parents:
@@ -166,17 +205,54 @@ def restore_all(session: Session, data: dict[str, Any], replace: bool = False) -
         session.flush()
         import_map[i["id"]] = batch.id
 
+    rule_map: dict[int, int] = {}
+    if "rules" in data:
+        session.execute(delete(Rule).where(Rule.source != "builtin"))
+    for r in data.get("rules", []):
+        if r.get("category_id") not in cat_map:
+            continue
+        fields = {k: v for k, v in r.items() if k != "id"}
+        fields["category_id"] = cat_map[r["category_id"]]
+        fields["account_id"] = acct_map.get(r["account_id"]) if r.get("account_id") else None
+        rule = Rule(**fields)
+        session.add(rule)
+        session.flush()
+        rule_map[r["id"]] = rule.id
+    off = set(data.get("builtin_rules_off", []))
+    if off:
+        from hisaab.ledger.rules import ensure_builtins
+
+        ensure_builtins(session)
+        for rule in session.scalars(select(Rule).where(Rule.source == "builtin")):
+            rule.enabled = rule.builtin_key not in off
+
     txns = []
+    peers: list[tuple[Transaction, int]] = []
+    old_ids: dict[int, Transaction] = {}
     for t in data.get("transactions", []):
-        fields = {k: v for k, v in t.items() if k != "id"}
+        fields = {k: v for k, v in t.items() if k not in ("id", "transfer_peer_id")}
         fields["account_id"] = acct_map[t["account_id"]]
         fields["posted_on"] = date.fromisoformat(t["posted_on"])
         fields["category_id"] = cat_map.get(t["category_id"]) if t.get("category_id") else None
         fields["import_id"] = import_map.get(t["import_id"]) if t.get("import_id") else None
-        txns.append(Transaction(**fields))
+        fields["rule_id"] = rule_map.get(t["rule_id"]) if t.get("rule_id") else None
+        if fields.get("category_source") == "rule" and fields["rule_id"] is None:
+            fields["category_source"] = None  # a built-in rule: sorted again by the rules
+            fields["category_id"] = None
+        txn = Transaction(**fields)
+        txns.append(txn)
+        old_ids[t["id"]] = txn
+        if t.get("transfer_peer_id"):
+            peers.append((txn, t["transfer_peer_id"]))
     for start in range(0, len(txns), 1000):
         session.add_all(txns[start : start + 1000])
         session.flush()
+    for txn, old_peer in peers:
+        other = old_ids.get(old_peer)
+        txn.transfer_peer_id = other.id if other is not None else None
+        if other is None and txn.category_source == "transfer":
+            txn.category_source, txn.category_id = None, None
+    session.flush()
 
     for s in data.get("snapshots", []):
         fields = {k: v for k, v in s.items() if k != "id"}

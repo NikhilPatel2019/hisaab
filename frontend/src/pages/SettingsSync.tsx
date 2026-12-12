@@ -18,6 +18,8 @@ export function when(iso: string | null | undefined): string {
 const STEP_LABEL: Record<string, string> = {
   postbox: "Statements",
   cas: "CAS",
+  statements: "Bank and card",
+  categories: "Categories",
   brokers: "Brokers",
   prices: "Prices",
   revalue: "Values",

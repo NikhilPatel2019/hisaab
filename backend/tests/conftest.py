@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from hisaab.config import Settings
@@ -28,9 +28,11 @@ from hisaab.models import (
     InvestmentTxn,
     Lock,
     Price,
+    Rule,
     Secret,
     StatementImport,
     SyncRun,
+    Transaction,
 )
 from hisaab.secretstore import new_key
 from hisaab.security import hash_password
@@ -72,7 +74,9 @@ def settings(db_url: str, password_hash: str, tmp_path: Path) -> Settings:
 
 
 def wipe_all(s: Session) -> None:
+    s.execute(update(Transaction).values(transfer_peer_id=None, rule_id=None))
     for model in (
+        Rule,
         StatementImport,
         SyncRun,
         Lock,

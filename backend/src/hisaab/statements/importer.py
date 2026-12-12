@@ -25,9 +25,9 @@ from hisaab.docs import passwords
 from hisaab.docs.classify import match_account, sender_domain
 from hisaab.docs.ingest import MANUAL
 from hisaab.docs.vault import Vault, VaultError
-from hisaab.ledger import balances, matcher
+from hisaab.ledger import balances, matcher, rules
 from hisaab.ledger.csvimport import fingerprint_keys
-from hisaab.ledger.text import guess_payee
+from hisaab.ledger.payee import clean
 from hisaab.models import (
     Account,
     DocRule,
@@ -539,7 +539,7 @@ def import_document(
         elif not auto_post:
             si.status, si.message = "waiting", "Read and checked. Post it when you're ready."
         else:
-            _apply(session, si, doc, account, s, p, {})
+            _apply(session, si, doc, account, s, p, {}, box)
     session.commit()
     log.info(
         "Statement document %s: %s (%s rows, format %s v%s)",
@@ -560,6 +560,7 @@ def _apply(
     s: Statement,
     p: Plan,
     choices: Mapping[int, int | None],
+    box: SecretBox | None = None,
 ) -> None:
     for row in p.rows:
         if row.status == "ambiguous" and row.n not in choices:
@@ -580,6 +581,7 @@ def _apply(
     session.add(batch)
     session.flush()
     added = matched = 0
+    new_rows: list[Transaction] = []
     confirm: list[int] = []
     by_n = {r.n: r for r in s.rows}
     for row, h in zip(p.rows, p.hashes, strict=True):
@@ -597,19 +599,22 @@ def _apply(
             matched += 1
             continue
         r = by_n[row.n]
-        session.add(
-            Transaction(
-                account_id=account.id,
-                posted_on=r.posted_on,
-                amount_paise=r.amount_paise,
-                description=r.description,
-                payee=guess_payee(r.description),
-                reference=r.reference,
-                source="statement",
-                import_id=batch.id,
-                dedupe_hash=h,
-            )
+        cp = clean(r.description)
+        t = Transaction(
+            account_id=account.id,
+            posted_on=r.posted_on,
+            amount_paise=r.amount_paise,
+            description=r.description,
+            payee=cp.payee,
+            payee_key=cp.key or "",
+            upi_remark=cp.remark,
+            reference=r.reference,
+            source="statement",
+            import_id=batch.id,
+            dedupe_hash=h,
         )
+        session.add(t)
+        new_rows.append(t)
         added += 1
     if confirm:
         session.execute(
@@ -633,6 +638,7 @@ def _apply(
     si.status = "posted"
     si.message = None
     session.flush()
+    rules.sort_new(session, [t.id for t in new_rows], box)
 
 
 def post(
@@ -663,7 +669,7 @@ def post(
         raise PostError("That account is tracked by its value. Pick one that keeps transactions.")
     _record(si, s, c)
     p = plan(session, account.id, s, si)
-    _apply(session, si, doc, account, s, p, choices or {})
+    _apply(session, si, doc, account, s, p, choices or {}, box)
     session.commit()
     log.info("Statement document %s posted by hand", doc.id)
     return si
@@ -672,16 +678,19 @@ def post(
 def undo(session: Session, si: StatementImport) -> int:
     """Take a statement back out of the ledger: exactly the rows it added, nothing else."""
     removed = 0
+    released: list[int] = []
     if si.import_id is not None:
         batch = session.get(ImportBatch, si.import_id)
         txns = list(
             session.scalars(select(Transaction).where(Transaction.import_id == si.import_id))
         )
+        released = rules.release_peers(session, [t.id for t in txns])
         for t in txns:
             session.delete(t)
         removed = len(txns)
         if batch is not None:
             session.delete(batch)
+        session.flush()
     session.execute(
         update(Transaction).where(Transaction.confirmed_by == si.id).values(confirmed_by=None)
     )
@@ -689,6 +698,7 @@ def undo(session: Session, si: StatementImport) -> int:
     si.rows_added = si.rows_matched = 0
     si.status = "waiting"
     si.message = "Undone: nothing from this statement is in the ledger now."
+    rules.apply(session, ids=released)
     session.commit()
     return removed
 

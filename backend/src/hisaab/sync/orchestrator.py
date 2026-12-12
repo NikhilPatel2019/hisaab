@@ -1,4 +1,4 @@
-"""One sync run: postbox → CAS → statements → brokers → prices → revalue.
+"""One sync run: postbox → CAS → statements → categories → brokers → prices → revalue.
 
 Every step is recorded. A step that fails doesn't stop the others: a mailbox being down is no
 reason not to refresh prices. Only one run happens at a time, anywhere (see `lease`).
@@ -30,6 +30,7 @@ from hisaab.invest.brokers import service as brokers
 from hisaab.invest.brokers.base import KINDS, BrokerError
 from hisaab.invest.brokers.base import Http as BrokerHttp
 from hisaab.invest.valuation import revalue
+from hisaab.ledger import rules
 from hisaab.models import BrokerConnection, Connector, SyncRun, as_utc
 from hisaab.secretstore import SecretBox
 from hisaab.statements import importer as statements_importer
@@ -37,11 +38,12 @@ from hisaab.sync import lease
 
 log = logging.getLogger("hisaab.sync")
 
-STEPS = ("postbox", "cas", "statements", "brokers", "prices", "revalue")
+STEPS = ("postbox", "cas", "statements", "categories", "brokers", "prices", "revalue")
 STEP_LABELS = {
     "postbox": "Fetching statements",
     "cas": "Reading new CAS",
     "statements": "Reading bank and card statements",
+    "categories": "Sorting transactions",
     "brokers": "Asking your brokers",
     "prices": "Fetching prices",
     "revalue": "Revaluing holdings",
@@ -140,6 +142,15 @@ def _statements(ctx: SyncContext) -> StepResult:
     if summary.failed:
         return StepResult("statements", "warn", text)
     return StepResult("statements", "ok", text)
+
+
+def _categories(ctx: SyncContext) -> StepResult:
+    """Rows not sorted yet (from any source) go through the rules; new transfer pairs are found.
+    Rows sorted before are only re-checked when you re-run the rules yourself."""
+    with ctx.factory() as s:
+        res = rules.apply(s, own_name=rules.own_name_of(s, ctx.box), only_unsorted=True)
+        s.commit()
+    return StepResult("categories", "ok", res.text())
 
 
 def _brokers(ctx: SyncContext, ids: list[int] | None) -> StepResult:
@@ -284,6 +295,8 @@ def run(
                     r = _cas(ctx)
                 elif step == "statements":
                     r = _statements(ctx)
+                elif step == "categories":
+                    r = _categories(ctx)
                 elif step == "brokers":
                     r = _brokers(ctx, broker_ids)
                 elif step == "prices":

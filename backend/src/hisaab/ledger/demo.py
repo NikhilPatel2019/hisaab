@@ -15,6 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from hisaab.ledger.balances import add_months
+from hisaab.ledger.payee import payee_key
 from hisaab.models import (
     E6,
     Account,
@@ -361,6 +362,8 @@ def load_demo(session: Session, today: date, seed: int = 2026) -> dict[str, int]
                 description=t.description,
                 payee=t.payee,
                 category_id=cats.get(t.category) if t.category else None,
+                category_source="manual" if t.category else None,
+                payee_key=payee_key(t.payee) or "",
                 source="demo",
             )
         )
