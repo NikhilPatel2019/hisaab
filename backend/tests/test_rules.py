@@ -574,3 +574,37 @@ def test_rows_posted_from_a_statement_are_sorted(
     assert got["SMS"]["category"] == "Fees & charges"
     assert got["ACH"]["category"] == "SIP & mutual funds"
     assert all(t["category_source"] in ("rule", None) for t in got.values())
+
+
+def test_every_builtin_rule_fits_its_columns() -> None:
+    """SQLite ignores column lengths; Postgres and MySQL refuse a value that is too long."""
+    from hisaab.ledger.builtin_rules import PACK
+    from hisaab.models import Rule
+
+    cols = Rule.__table__.c
+    for name, values in {
+        "builtin_key": [b.key for b in PACK],
+        "field": [b.field for b in PACK],
+        "op": [b.op for b in PACK],
+        "pattern": [b.pattern for b in PACK],
+        "set_payee": [b.payee for b in PACK if b.payee],
+        "direction": [b.direction for b in PACK if b.direction],
+    }.items():
+        limit = getattr(cols[name].type, "length", None)
+        if limit is not None:
+            too_long = [v for v in values if len(v) > limit]
+            assert not too_long, f"{name} longer than {limit}: {too_long[:3]}"
+
+
+def test_a_pattern_that_is_too_long_is_refused_clearly(logged_in: TestClient) -> None:
+    c = logged_in
+    k = cats(c)
+    r = c.post(
+        "/api/rules", json={"pattern": "a" * 301, "category_id": k["Groceries"]}, headers=CSRF
+    )
+    assert r.status_code == 422
+    assert "300" in r.text
+    ok = c.post(
+        "/api/rules", json={"pattern": "a" * 300, "category_id": k["Groceries"]}, headers=CSRF
+    )
+    assert ok.status_code == 201, ok.text

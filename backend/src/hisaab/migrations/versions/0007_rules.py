@@ -47,7 +47,7 @@ def upgrade() -> None:
         sa.Column("enabled", sa.Boolean(), nullable=False),
         sa.Column("field", sa.String(length=10), nullable=False),
         sa.Column("op", sa.String(length=10), nullable=False),
-        sa.Column("pattern", sa.String(length=300), nullable=False),
+        sa.Column("pattern", sa.Text(), nullable=False),
         sa.Column("account_id", sa.Integer(), nullable=True),
         sa.Column("direction", sa.String(length=3), nullable=True),
         sa.Column("min_paise", sa.BigInteger(), nullable=True),

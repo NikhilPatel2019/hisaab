@@ -165,7 +165,7 @@ class Rule(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     field: Mapped[str] = mapped_column(String(10))
     op: Mapped[str] = mapped_column(String(10))
-    pattern: Mapped[str] = mapped_column(String(300))
+    pattern: Mapped[str] = mapped_column(Text)
     account_id: Mapped[int | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="CASCADE"), nullable=True
     )
