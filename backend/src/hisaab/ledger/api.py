@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Annotated, Any, ClassVar, Literal
 from zoneinfo import ZoneInfo
@@ -632,6 +633,20 @@ def unpair_transactions(txn_id: int, request: Request, db: Db) -> TxnOut:
 # --- sorting by payee -----------------------------------------------------------------------
 
 
+class GroupRow(BaseModel):
+    id: int
+    posted_on: date
+    amount_paise: int
+    account: str
+    description: str
+    upi_remark: str | None
+
+
+class SeenAs(BaseModel):
+    category: str
+    count: int
+
+
 class UnsortedGroup(BaseModel):
     payee_key: str
     direction: Literal["in", "out"]
@@ -641,6 +656,17 @@ class UnsortedGroup(BaseModel):
     sample: str
     last_on: date
     accounts: list[str]
+    first_on: date
+    smallest_paise: int = Field(description="Smallest single amount, as a positive number.")
+    largest_paise: int = Field(description="Largest single amount, as a positive number.")
+    names: list[str] = Field(description="Every way the payee's name is written, most used first.")
+    upi_ids: list[str] = Field(description="UPI ids (name@bank) seen in the narrations.")
+    remarks: list[str] = Field(description="UPI remarks, most used first.")
+    recent: list[GroupRow] = Field(description="The latest rows, newest first.")
+    other_way: int = Field(description="Unsorted rows from this payee the other way round.")
+    seen_as: list[SeenAs] = Field(
+        description="Where rows from this payee that are already sorted went, either way round."
+    )
 
 
 class UnsortedGroups(BaseModel):
@@ -673,34 +699,88 @@ def unsorted_groups(db: Db, limit: Annotated[int, Query(ge=1, le=500)] = 100) ->
     ).all()
     groups = []
     for key, way, n, amount, last in grouped[:limit]:
-        sign = Transaction.amount_paise < 0 if way == "out" else Transaction.amount_paise >= 0
-        latest = db.execute(
-            select(Transaction, Account.name)
-            .join(Account, Transaction.account_id == Account.id)
-            .where(unsorted, Transaction.payee_key == key, sign)
-            .order_by(Transaction.posted_on.desc(), Transaction.id.desc())
-            .limit(1)
-        ).one()
-        names = db.scalars(
-            select(Account.name)
-            .join(Transaction, Transaction.account_id == Account.id)
-            .where(unsorted, Transaction.payee_key == key, sign)
-            .distinct()
-        ).all()
-        groups.append(
-            UnsortedGroup(
-                payee_key=key,
-                direction=way,
-                payee=latest[0].payee,
-                count=int(n),
-                total_paise=int(amount or 0),
-                sample=latest[0].description,
-                last_on=last,
-                accounts=sorted(names),
-            )
-        )
+        groups.append(_group_detail(db, key, way, int(n), int(amount or 0), last))
     return UnsortedGroups(
         rows_total=int(total), rows_unsorted=int(left), groups_total=len(grouped), groups=groups
+    )
+
+
+_UPI_ID = re.compile(r"[a-z0-9][a-z0-9._-]{1,63}@[a-z][a-z0-9]{1,30}", re.IGNORECASE)
+_EMPTY_REMARK = re.compile(r"^(no remarks?|upi|na|nil|pay(ment)?( to| from)?)$", re.IGNORECASE)
+RECENT_ROWS = 8
+
+
+def _most_used(values: list[str | None], n: int = 5) -> list[str]:
+    counts: dict[str, int] = {}
+    for v in values:
+        v = (v or "").strip()
+        if v:
+            counts[v] = counts.get(v, 0) + 1
+    return [v for v, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:n]]
+
+
+def _group_detail(
+    db: Session, key: str, way: str, n: int, amount: int, last: date
+) -> UnsortedGroup:
+    """Everything that helps decide one payee's category: what its rows look like, and where
+    rows from the same payee that are already sorted went."""
+    unsorted = Transaction.category_id.is_(None)
+    out = Transaction.amount_paise < 0
+    sign = out if way == "out" else ~out
+    rows = db.execute(
+        select(Transaction, Account.name)
+        .join(Account, Transaction.account_id == Account.id)
+        .where(unsorted, Transaction.payee_key == key, sign)
+        .order_by(Transaction.posted_on.desc(), Transaction.id.desc())
+    ).all()
+    txns = [t for t, _ in rows]
+    sizes = [abs(t.amount_paise) for t in txns]
+    upi_ids = _most_used(
+        [m.group(0).lower() for t in txns for m in _UPI_ID.finditer(t.description)]
+    )
+    other_way = db.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(unsorted, Transaction.payee_key == key, ~sign)
+    )
+    seen = db.execute(
+        select(Category.name, func.count())
+        .join(Transaction, Transaction.category_id == Category.id)
+        .where(Transaction.payee_key == key)
+        .group_by(Category.name)
+        .order_by(func.count().desc(), Category.name)
+    ).all()
+    latest = txns[0]
+    return UnsortedGroup(
+        payee_key=key,
+        direction="out" if way == "out" else "in",
+        payee=latest.payee,
+        count=n,
+        total_paise=amount,
+        sample=latest.description,
+        last_on=last,
+        accounts=sorted({name for _, name in rows}),
+        first_on=min(t.posted_on for t in txns),
+        smallest_paise=min(sizes),
+        largest_paise=max(sizes),
+        names=_most_used([t.payee for t in txns]),
+        upi_ids=upi_ids,
+        remarks=_most_used(
+            [t.upi_remark for t in txns if not _EMPTY_REMARK.match((t.upi_remark or "").strip())]
+        ),
+        recent=[
+            GroupRow(
+                id=t.id,
+                posted_on=t.posted_on,
+                amount_paise=t.amount_paise,
+                account=name,
+                description=t.description,
+                upi_remark=t.upi_remark,
+            )
+            for t, name in rows[:RECENT_ROWS]
+        ],
+        other_way=int(other_way or 0),
+        seen_as=[SeenAs(category=c, count=int(k)) for c, k in seen],
     )
 
 

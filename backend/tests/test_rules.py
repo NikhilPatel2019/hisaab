@@ -332,6 +332,42 @@ def test_sort_screen_groups_by_payee_and_sorts_a_group(logged_in: TestClient) ->
     assert g["rows_unsorted"] == 1 and [x["payee_key"] for x in g["groups"]] == ["cornerchai"]
 
 
+def test_sort_screen_shows_enough_to_decide(logged_in: TestClient) -> None:
+    c = logged_in
+    k = cats(c)
+    bank = account(c, "Savings")
+    card = account(c, "Card", "credit_card")
+    add(c, bank, D, -20000, "UPI/RAHUL SHARMA/612300000001/dinner split")
+    add(c, bank, D + timedelta(days=5), -150000, "UPI/RAHUL SHARMA/6123000002/rahul.s@okaxis/trip")
+    add(c, card, D + timedelta(days=9), -30000, "UPI/Rahul Sharma/612300000003/dinner split")
+    add(c, bank, D + timedelta(days=12), 50000, "UPI/RAHUL SHARMA/612300000004/back")
+    # One already sorted by hand: shown as a hint for the rest.
+    old = add(c, bank, D - timedelta(days=30), -10000, "UPI/RAHUL SHARMA/612300000009/gift")
+    r = c.patch(
+        f"/api/transactions/{old['id']}", json={"category_id": k["Family & gifts"]}, headers=CSRF
+    )
+    assert r.status_code == 200, r.text
+    g = c.get("/api/transactions/unsorted-groups").json()
+    top = g["groups"][0]
+    assert top["payee_key"] == "rahulsharma" and top["direction"] == "out" and top["count"] == 3
+    assert top["first_on"] == D.isoformat()
+    assert top["last_on"] == (D + timedelta(days=9)).isoformat()
+    assert (top["smallest_paise"], top["largest_paise"]) == (20000, 150000)
+    assert top["names"] == ["Rahul Sharma"]
+    assert top["upi_ids"] == ["rahul.s@okaxis"]
+    assert top["remarks"][0] == "dinner split"
+    assert [r["amount_paise"] for r in top["recent"]] == [-30000, -150000, -20000]
+    assert top["recent"][0]["account"] == "Card"
+    assert top["accounts"] == ["Card", "Savings"]
+    assert top["other_way"] == 1
+    assert top["seen_as"] == [{"category": "Family & gifts", "count": 1}]
+
+
+def test_friends_is_a_category(logged_in: TestClient) -> None:
+    got = [x for x in logged_in.get("/api/categories").json() if x["name"] == "Friends"]
+    assert len(got) == 1 and got[0]["kind"] == "expense" and got[0]["group_name"] == "Family"
+
+
 # --- transfers --------------------------------------------------------------------------------
 
 
