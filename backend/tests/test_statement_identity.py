@@ -18,7 +18,7 @@ from hisaab.models import Account, Document
 from hisaab.statements import importer
 from hisaab.statements.engine import _unrounded
 from hisaab.statements.holder import holder_of
-from hisaab.statements.identity import bank_from_ifsc, find_number, legacy_key
+from hisaab.statements.identity import account_key, bank_from_ifsc, find_number, legacy_key
 from hisaab.statements.model import Statement
 from hisaab.statements.words import Line, Word
 
@@ -133,6 +133,27 @@ def test_an_account_keyed_the_old_way_is_found_and_rekeyed(
     with _session(settings) as s:
         account = s.get(Account, first["account_id"])
         assert account is not None and account.external_key == new_key
+
+
+def test_a_full_number_finds_the_account_its_masked_statements_made(
+    logged_in: TestClient, settings: Settings
+) -> None:
+    # ICICI: emailed statements print "XXXXXXXX1234", the net-banking download the full number.
+    c = logged_in
+    auto_post(c, False)
+    first = read(
+        c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", november_bank()))["document_id"]
+    )
+    box = c.app.state.secret_box  # type: ignore[attr-defined]
+    with _session(settings) as s:
+        account = s.get(Account, first["account_id"])
+        assert account is not None
+        account.external_key = account_key(box, "HDFC Bank", "bank", "XXXXXXXXXX4321")
+        s.commit()
+    dec = read(
+        c, upload(c, "dec.pdf", statement_pdf("hdfc-savings", december_bank()))["document_id"]
+    )
+    assert dec["account_id"] == first["account_id"] and len(accounts_of(c)) == 1
 
 
 def test_two_readers_making_the_same_account_end_up_with_one(

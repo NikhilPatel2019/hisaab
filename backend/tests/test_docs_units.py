@@ -218,6 +218,12 @@ def test_your_rules_win_over_builtin_ones() -> None:
         ("for the period 1st April 2026 - 30th April 2026", (date(2026, 4, 1), date(2026, 4, 30))),
         ("From 2026-04-01 to 2026-04-30", (date(2026, 4, 1), date(2026, 4, 30))),
         ("from 01.04.26 till 30.04.26", (date(2026, 4, 1), date(2026, 4, 30))),
+        ("for the period June 30, 2024 - June 30, 2025", (date(2024, 6, 30), date(2025, 6, 30))),
+        (
+            # An interest line printed earlier in the text doesn't beat the labelled period.
+            "Int.Pd:30-03-2024 to 29-06-2024 Statement for the period Sep 1, 2024 - Sep 30, 2024",
+            (date(2024, 9, 1), date(2024, 9, 30)),
+        ),
         ("30/04/2026 to 01/04/2026", (None, None)),
         ("nothing here", (None, None)),
     ],

@@ -2006,6 +2006,24 @@ export interface components {
              */
             unfiled: number;
         };
+        /** GroupRow */
+        GroupRow: {
+            /** Account */
+            account: string;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /** Upi Remark */
+            upi_remark: string | null;
+        };
         /** GroupTotal */
         GroupTotal: {
             /** Accounts */
@@ -2621,6 +2639,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SeenAs */
+        SeenAs: {
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+        };
         /** SessionState */
         SessionState: {
             /** Authenticated */
@@ -3133,18 +3158,63 @@ export interface components {
              */
             direction: "in" | "out";
             /**
+             * First On
+             * Format: date
+             */
+            first_on: string;
+            /**
+             * Largest Paise
+             * @description Largest single amount, as a positive number.
+             */
+            largest_paise: number;
+            /**
              * Last On
              * Format: date
              */
             last_on: string;
+            /**
+             * Names
+             * @description Every way the payee's name is written, most used first.
+             */
+            names: string[];
+            /**
+             * Other Way
+             * @description Unsorted rows from this payee the other way round.
+             */
+            other_way: number;
             /** Payee */
             payee: string | null;
             /** Payee Key */
             payee_key: string;
+            /**
+             * Recent
+             * @description The latest rows, newest first.
+             */
+            recent: components["schemas"]["GroupRow"][];
+            /**
+             * Remarks
+             * @description UPI remarks, most used first.
+             */
+            remarks: string[];
             /** Sample */
             sample: string;
+            /**
+             * Seen As
+             * @description Where rows from this payee that are already sorted went, either way round.
+             */
+            seen_as: components["schemas"]["SeenAs"][];
+            /**
+             * Smallest Paise
+             * @description Smallest single amount, as a positive number.
+             */
+            smallest_paise: number;
             /** Total Paise */
             total_paise: number;
+            /**
+             * Upi Ids
+             * @description UPI ids (name@bank) seen in the narrations.
+             */
+            upi_ids: string[];
         };
         /** UnsortedGroups */
         UnsortedGroups: {

@@ -19,6 +19,7 @@ from hisaab.statements.words import Line, ScanError, StatementError, Word, read_
 from .statement_pdfs import (
     BANK_FORMATS,
     CARD_FORMATS,
+    Item,
     Printed,
     Spec,
     Txn,
@@ -26,6 +27,7 @@ from .statement_pdfs import (
     inr,
     november_bank,
     november_card,
+    render,
     statement_pdf,
 )
 
@@ -372,3 +374,88 @@ def test_a_numbered_table_with_units_in_its_header() -> None:
         (date(2026, 11, 2), -100_000, 900_000),
         (date(2026, 11, 3), 50_000, 950_000),
     ]
+
+
+def _netbanking_pdf() -> bytes:
+    """ICICI's net-banking download, laid out like the real one; every figure is made up."""
+    head = [
+        Item(
+            84,
+            99,
+            "Statement of Transactions in Account no. 000101234321 in INR for the period"
+            " June 30, 2024 - September 30, 2024",
+        ),
+        Item(20, 130, "SAMPLE HOLDER"),
+        Item(60, 217, "Transaction"),
+        Item(399, 217, "Withdrawal"),
+        Item(474, 217, "Deposit"),
+        Item(532, 217, "Balance"),
+        Item(24, 222, "S No."),
+        Item(122, 222, "Cheque Number"),
+        Item(247, 222, "Transaction Remarks"),
+        Item(74, 227, "Date"),
+        Item(396, 227, "Amount (INR)"),
+        Item(462, 227, "Amount (INR)"),
+        Item(538, 227, "(INR)"),
+    ]
+    # (serial, date, remarks lines, withdrawal, deposit, balance); remarks start 5pt above.
+    rows = [
+        (
+            1,
+            "30.06.2024",
+            ["Credit trxn", "000101234321:Int.Pd:30-03-2024 to 29-06-2024"],
+            None,
+            "92.00",
+            "1,092.00",
+        ),
+        (
+            2,
+            "03.07.2024",
+            ["Fund transfer", "INF/000100000001/Salary June 2024"],
+            None,
+            "50,000.00",
+            "51,092.00",
+        ),
+        (
+            3,
+            "10.07.2024",
+            ["CORNER CHAI", "UPI/cornerchai@okaxis/UPI", "Payment//4190000001/"],
+            "120.00",
+            None,
+            "50,972.00",
+        ),
+    ]
+    items = list(head)
+    top = 247.0
+    for n, day, remarks, out, into, bal in rows:
+        items.append(Item(192, top - 5, remarks[0]))
+        items += [Item(30, top, str(n)), Item(61, top, day), Item(571, top, bal, "R")]
+        if out:
+            items.append(Item(453, top, out, "R"))
+        if into:
+            items.append(Item(519, top, into, "R"))
+        for k, more in enumerate(remarks[1:]):
+            items.append(Item(192, top + 5 + 10 * k, more))
+        top += 10 * len(remarks) + 10
+    items += [
+        Item(230, top + 80, "www.example.bank Dial your Bank 1800-000-0000"),
+        Item(19, top + 110, "Sincerly,"),
+        Item(196, top + 140, "Legends for transactions in your Account Statement"),
+    ]
+    return render([items])
+
+
+def test_icici_netbanking_download_reads_remarks_above_and_below() -> None:
+    s = formats.read(read_pages(_netbanking_pdf()), "bank", "ICICI Bank")
+    assert s.format == "icici-savings-netbanking"
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [
+        (date(2024, 6, 30), 9_200),
+        (date(2024, 7, 3), 5_000_000),
+        (date(2024, 7, 10), -12_000),
+    ]
+    assert s.rows[0].description.startswith("Credit trxn 000101234321:Int.Pd")
+    assert s.rows[1].description == "Fund transfer INF/000100000001/Salary June 2024"
+    assert s.rows[2].description == "CORNER CHAI UPI/cornerchai@okaxis/UPI Payment//4190000001/"
+    assert (s.period_start, s.period_end) == (date(2024, 6, 30), date(2024, 9, 30))
+    assert s.mask == "4321"
+    assert check(s).ok
