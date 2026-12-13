@@ -86,6 +86,9 @@ class Template:
     rounds_total: bool = False
     # Card statements print what you owe; "Cr" on a balance means the bank owes you.
     descending: bool = False
+    # A row's narration starts on a line just above its date line (less than a line's height
+    # above it), as in ICICI's net-banking download. That line belongs to the row below it.
+    lead_line: bool = False
 
 
 _PAGE_NO = re.compile(r"\bpage\s*(?:no\.?\s*)?:?\s*\d+(?:\s*(?:of|/)\s*\d+)?\b")
@@ -303,10 +306,25 @@ def _date_among(
     return None, ""
 
 
+def _leads_row(t: Template, lines: Sequence[Line], i: int, cols: Columns) -> bool:
+    """Line i is the first line of the next row's narration, printed just above its date."""
+    if not t.lead_line or i + 1 >= len(lines):
+        return False
+    line, nxt = lines[i], lines[i + 1]
+    if nxt.page != line.page or not 0 < nxt.top - line.top < 0.75 * _height(line):
+        return False
+    day_words = cols.cells(nxt).get("date") or []
+    if parse_date(_text(day_words), t.date_formats) is not None:
+        return True
+    start = next((x0 for role, x0, _x1 in cols.spans if role == "date"), 0.0)
+    return _date_among(day_words, t.date_formats, start)[0] is not None
+
+
 def read_table(t: Template, lines: Sequence[Line]) -> _Table:
     out = _Table()
     in_table = False
     prev_line: Line | None = None
+    lead = ""  # narration printed above the next row's date line (lead_line templates)
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -349,11 +367,14 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
                     n=len(out.rows) + 1,
                     posted_on=when,
                     amount_paise=amount,
-                    description=" ".join(filter(None, (spill, _text(cells.get("desc")).strip()))),
+                    description=" ".join(
+                        filter(None, (lead, spill, _text(cells.get("desc")).strip()))
+                    ),
                     reference=ref[:100] if ref else None,
                     balance_paise=balance,
                 )
             )
+            lead = ""
             out.used.add(i)
             shape = _shape(cells, cols)
             out.layout.shapes[shape] = out.layout.shapes.get(shape, 0) + 1
@@ -383,6 +404,12 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
             continue
         # A wrapped narration: only text columns, right under the row it belongs to.
         only_text = all(r in TEXT_ROLES for r in cells)
+        if only_text and cells.get("desc") and _leads_row(t, lines, i, cols):
+            lead = _text(cells.get("desc")).strip()
+            out.used.add(i)
+            out.layout.continuation_lines += 1
+            i += 1
+            continue
         near = prev_line is not None and line.top - prev_line.top <= 3 * _height(prev_line) + 2
         if out.rows and only_text and near and cells.get("desc"):
             row = out.rows[-1]

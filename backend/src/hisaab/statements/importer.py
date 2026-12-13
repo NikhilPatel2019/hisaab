@@ -285,6 +285,15 @@ def _found_by_key(
         account = session.scalar(select(Account).where(Account.external_key == old))
         if account is not None:
             account.external_key = key
+    if account is None and box is not None and s.number.isdigit() and len(s.number) > 4:
+        # The full number, where the bank's emailed statements print it masked
+        # ("XXXXXXXX1234", as ICICI does): the same bank, kind, length and last 4 digits.
+        masked = "X" * (len(s.number) - 4) + s.number[-4:]
+        account = session.scalar(
+            select(Account).where(
+                Account.external_key == account_key(box, doc.institution, s.kind, masked)
+            )
+        )
     return account
 
 
@@ -570,6 +579,9 @@ def _apply(
     had_transactions = bool(
         session.scalar(select(func.count()).where(Transaction.account_id == account.id))
     )
+    first_before = session.scalar(
+        select(func.min(Transaction.posted_on)).where(Transaction.account_id == account.id)
+    )
     batch = ImportBatch(
         account_id=account.id,
         kind="statement",
@@ -625,9 +637,8 @@ def _apply(
     start = si.opening_paise if s.kind == "bank" else s.start_balance_paise
     if (
         start is not None
-        and not had_transactions
-        and account.opening_balance_paise == 0
         and account.tracking == "transactions"
+        and _opens_the_ledger(account, start, had_transactions, first_before, new_rows)
     ):
         account.opening_balance_paise = start
     batch.rows_added = added
@@ -639,6 +650,26 @@ def _apply(
     si.message = None
     session.flush()
     rules.sort_new(session, [t.id for t in new_rows], box)
+
+
+def _opens_the_ledger(
+    account: Account,
+    start: int | None,
+    had_transactions: bool,
+    first_before: date | None,
+    new_rows: list[Transaction],
+) -> bool:
+    """Does this statement's opening balance become the account's? Yes for the first statement
+    of an empty account. And yes for one from before the ledger's first row, when it joins up:
+    its opening plus its rows from before that first row is exactly the opening the ledger had."""
+    if start is None:
+        return False
+    if not had_transactions:
+        return account.opening_balance_paise == 0
+    if first_before is None or not new_rows or min(t.posted_on for t in new_rows) >= first_before:
+        return False
+    earlier = sum(t.amount_paise for t in new_rows if t.posted_on < first_before)
+    return start + earlier == account.opening_balance_paise
 
 
 def post(

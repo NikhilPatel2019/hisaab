@@ -157,6 +157,23 @@ def test_first_statement_finds_its_account_and_the_next_one_posts_into_it(
     assert "4321" not in caplog.text
 
 
+def test_an_earlier_statement_moves_the_opening_balance_back(logged_in: TestClient) -> None:
+    c = logged_in
+    auto_post(c)
+    nov, dec = november_bank(), december_bank()
+    first = read(c, upload(c, "dec.pdf", statement_pdf("hdfc-savings", dec))["document_id"])
+    acct = first["account_id"]
+    closing = dec.opening + sum(t.amount for t in dec.txns)
+    assert balance(c, acct) == closing
+    # The month before arrives later: the opening balance is now November's, and every balance
+    # still comes out as the statements print it.
+    earlier = read(c, upload(c, "nov.pdf", statement_pdf("hdfc-savings", nov))["document_id"])
+    assert earlier["status"] == "posted" and earlier["account_id"] == acct
+    assert c.get(f"/api/accounts/{acct}").json()["opening_balance_paise"] == nov.opening
+    assert balance(c, acct) == closing
+    assert earlier["statement_balance_paise"] == earlier["ledger_balance_paise"]
+
+
 def test_undo_and_read_again(logged_in: TestClient) -> None:
     c = logged_in
     acct = account(c, "Salary", mask="4321")

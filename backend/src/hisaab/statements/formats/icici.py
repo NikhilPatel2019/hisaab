@@ -30,6 +30,31 @@ SAVINGS = Template(
     stop=("total",),
 )
 
+# "OpTransactionHistory…": the account statement downloaded from net banking. A three-line header
+# ("Transaction / Date", "Withdrawal / Amount (INR)", …), a serial number before each date, one
+# amount in Withdrawal or Deposit and the running balance. The remarks column is wide and its
+# header sits off-centre, so "Cheque Number" marks where it starts; each row's remarks begin on
+# the line just above its date.
+NETBANKING = Template(
+    name="icici-savings-netbanking",
+    version=1,
+    kind="bank",
+    institution="ICICI Bank",
+    columns=(
+        Col("skip", ("s no",), optional=True),
+        Col("date", ("transaction",)),
+        Col("desc", ("cheque number",)),
+        Col("desc", ("transaction remarks",)),
+        Col("debit", ("withdrawal",)),
+        Col("credit", ("deposit",)),
+        Col("balance", ("balance",)),
+    ),
+    facts={},
+    date_formats=("%d.%m.%Y",),
+    stop=("sincerly", "sincerely", "legends for transactions"),
+    lead_line=True,
+)
+
 CARD = Template(
     name="icici-card",
     version=1,
@@ -58,4 +83,4 @@ CARD = Template(
     plain_amount="debit",
 )
 
-TEMPLATES = (SAVINGS, CARD)
+TEMPLATES = (SAVINGS, NETBANKING, CARD)

@@ -27,6 +27,7 @@ If a statement reads wrong, open an issue with the `--layout` output. Please don
 | `hdfc-savings` | HDFC Bank | Savings / current | 1 | not yet |
 | `hdfc-card` | HDFC Bank | Credit card | 2 | yes: both current and older layouts |
 | `icici-savings` | ICICI Bank | Savings / current | 1 | yes |
+| `icici-savings-netbanking` | ICICI Bank | Savings / current, downloaded from net banking ("OpTransactionHistory…") | 1 | yes |
 | `icici-card` | ICICI Bank | Credit card | 1 | yes |
 | `sbi-savings` | State Bank of India | Savings / current | 1 | not yet |
 | `sbi-card` | SBI Card | Credit card | 1 | not yet |
@@ -44,3 +45,5 @@ Only the date, format, version and verdict. Nothing from the statement itself.
 | 2026-12-11 | `icici-card` | 1 | 19 of 19 add up (after side-panel text beside the rows was left out) |
 | 2026-12-11 | `hdfc-card` | 2 | 25 of 25 readable add up, current layout (total rounded to the rupee) and older layout (two-line summary labels); 2 older files have no text table |
 | 2026-12-11 | `generic` (Kotak Mahindra Bank savings) | 2 | 31 of 31 readable add up (serial-number column, "(Dr.)"/"(Cr.)" in the header); 1 file has no text table |
+| 2026-12-13 | `icici-savings-netbanking` | 1 | 1 of 1 adds up (remarks start on the line above each date; full account number where the emailed statements mask it) |
+| 2026-12-13 | `generic` (Kotak Mahindra Bank savings) | 2 | a re-downloaded month adds up, and every later statement's closing balance now matches the ledger |

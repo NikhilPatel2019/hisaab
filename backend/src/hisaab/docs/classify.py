@@ -172,9 +172,10 @@ KINDS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]],
             r"Account\s+Statement",
             r"Opening\s+Balance.*Closing\s+Balance",
             r"Savings\s+Account",
+            r"Statement\s+of\s+Transactions\s+in\s+(?:Savings\s+)?Account",
             r"Current\s+Account",
         ),
-        (r"statement", r"\bacct?\b", r"\bsoa\b"),
+        (r"statement", r"\bacct?\b", r"\bsoa\b", r"transaction[\s_-]*history"),
         (),
     ),
 )
@@ -201,7 +202,9 @@ _MONTHS = {
     for m in names
 }
 _D = (
-    r"(\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?[\s/.,-]*(?:\d{1,2}|[A-Za-z]{3,9})[\s/.,-]*\d{2,4})"
+    r"(\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?[\s/.,-]*(?:\d{1,2}|[A-Za-z]{3,9})[\s/.,-]*\d{2,4}"
+    # Month first: "June 30, 2024".
+    r"|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})"
 )
 _PERIOD = re.compile(_D + r"\s*(?:to|till|until|through|-|–|—)\s*:?\s*" + _D, re.IGNORECASE)
 _MASK = re.compile(
@@ -263,6 +266,8 @@ def _parse_date(token: str) -> date | None:
         if len(parts) != 3:
             return None
         d_s, mo_s, y_s = parts
+        if d_s.isalpha() and mo_s.isdigit():  # "June 30, 2024"
+            d_s, mo_s = mo_s, d_s
         if not d_s.isdigit() or not y_s.isdigit():
             return None
         d, y = int(d_s), int(y_s)
@@ -275,12 +280,21 @@ def _parse_date(token: str) -> date | None:
         return None
 
 
+_PERIOD_LABEL = re.compile(r"(?:period|from|between)\W*$", re.IGNORECASE)
+
+
 def find_period(text: str | None) -> tuple[date | None, date | None]:
-    for m in _PERIOD.finditer(text or ""):
+    """The statement period. One labelled as such ("for the period …", "from …") wins over
+    date ranges elsewhere, such as an interest line in the transactions."""
+    text = text or ""
+    found: list[tuple[date, date]] = []
+    for m in _PERIOD.finditer(text):
         a, b = _parse_date(m.group(1)), _parse_date(m.group(2))
         if a and b and a <= b and (b - a).days <= 400 and 2000 <= a.year <= 2100:
-            return a, b
-    return None, None
+            if _PERIOD_LABEL.search(text[max(0, m.start() - 20) : m.start()]):
+                return a, b
+            found.append((a, b))
+    return found[0] if found else (None, None)
 
 
 def find_masks(text: str | None) -> list[str]:
