@@ -15,6 +15,13 @@ from hisaab.ledger.text import guess_payee
 KEY_LETTERS = 12
 
 _UPI = re.compile(r"^(UPI|IMPS|NEFT|RTGS|MMT)[/\- :]+", re.IGNORECASE)
+# SBI starts each narration with the kind of entry ("WDL TFR", "DEP TFR INB", "DEBIT ACHDr",
+# "CEMTEX DEP ACHCr") and an ACH mandate number before the company's name.
+_SBI_LEAD = re.compile(
+    r"^(?:(?:DEP|WDL)\s+TFR(?:\s+INB)?|CEMTEX\s+DEP(?:\s+ACHCr)?|(?:DEBIT|CREDIT)\s+(?:ACH(?:Dr|Cr)|ATMCard|CMP))"
+    r"\s+(?:(?:NACH|[A-Z]{4})\d{6,}\s+)?"
+)
+_SBI_BRANCH = re.compile(r"\s+(?:\d{6,}\s+)?AT\s+\d{5}\s+[A-Z][A-Z .]*$")
 _GATEWAY = re.compile(
     r"^(?:payu|pyu|razorpay|raz|rsp|cashfree|ind|ptm|ppsl)\s*\*\s*", re.IGNORECASE
 )
@@ -99,9 +106,18 @@ def key_prefix(payee: str) -> str:
     return payee
 
 
+def _plain(description: str) -> str:
+    """The narration on one line, without a lead that only says what kind of entry it is, or
+    the branch SBI adds at the end ("… 00000000000 AT 10998 SOMEPLACE")."""
+    d = " ".join(description.split())
+    if not _SBI_LEAD.match(d):
+        return d
+    return _SBI_BRANCH.sub("", _SBI_LEAD.sub("", d)) or d
+
+
 def is_transfer_narration(description: str) -> bool:
     """UPI, IMPS, NEFT or RTGS: a payment to or from a named person or business."""
-    return bool(_UPI.match(" ".join(description.split())))
+    return bool(_UPI.match(_plain(description)))
 
 
 def _is_noise(part: str) -> bool:
@@ -115,7 +131,7 @@ def _upi_parts(description: str) -> list[str]:
 def upi_remark(description: str) -> str | None:
     """The note a UPI payment carries ('rent', 'Paid via CRED'), if any: the last free-text
     part after the payee."""
-    d = " ".join(description.split())
+    d = _plain(description)
     if not _UPI.match(d):
         return None
     parts = [p for p in _upi_parts(d) if not _is_noise(p) and len(p) > 1]
@@ -146,7 +162,7 @@ def clean_card(text: str) -> str:
 
 def clean(description: str) -> CleanPayee:
     """The payee to show and match on, its key, and the UPI remark."""
-    d = " ".join(description.split())
+    d = _plain(description)
     if not d:
         return CleanPayee(None, None, None)
     if _UPI.match(d):
