@@ -89,6 +89,16 @@ class Template:
     # A row's narration starts on a line just above its date line (less than a line's height
     # above it), as in ICICI's net-banking download. That line belongs to the row below it.
     lead_line: bool = False
+    # How close above its date line that narration line sits, as a share of a line's height.
+    lead_gap: float = 0.75
+    # Some statements draw the table's headings as pictures, so only one word of the header row
+    # is text. A line that is just this word stands for the header, and the columns are where
+    # the issuer always prints them: (role, x0, x1) in points.
+    implied_by: str | None = None
+    implied_columns: tuple[tuple[Role, float, float], ...] = ()
+    # Pages that may carry the statement's period and account number: some issuers put a
+    # relationship summary in front of the statement itself.
+    header_pages: int = 1
 
 
 _PAGE_NO = re.compile(r"\bpage\s*(?:no\.?\s*)?:?\s*\d+(?:\s*(?:of|/)\s*\d+)?\b")
@@ -178,6 +188,18 @@ def find_header(
         found = _match_columns(words, columns)
         if found is not None:
             return found, size
+    return None
+
+
+def header_at(t: Template, lines: Sequence[Line], i: int) -> tuple[Columns, int] | None:
+    """The template's header row at line i: its printed headings, or the word that stands for
+    them when the headings aren't text."""
+    found = find_header(lines, i, t.columns)
+    if found is not None or t.implied_by is None:
+        return found
+    if norm(lines[i].text) == t.implied_by:
+        spans = sorted(t.implied_columns, key=lambda s: s[1])
+        return Columns(spans=list(spans), words=[t.implied_by]), 1
     return None
 
 
@@ -311,7 +333,7 @@ def _leads_row(t: Template, lines: Sequence[Line], i: int, cols: Columns) -> boo
     if not t.lead_line or i + 1 >= len(lines):
         return False
     line, nxt = lines[i], lines[i + 1]
-    if nxt.page != line.page or not 0 < nxt.top - line.top < 0.75 * _height(line):
+    if nxt.page != line.page or not 0 < nxt.top - line.top < t.lead_gap * _height(line):
         return False
     day_words = cols.cells(nxt).get("date") or []
     if parse_date(_text(day_words), t.date_formats) is not None:
@@ -328,7 +350,7 @@ def read_table(t: Template, lines: Sequence[Line]) -> _Table:
     i = 0
     while i < len(lines):
         line = lines[i]
-        header = find_header(lines, i, t.columns)
+        header = header_at(t, lines, i)
         if header is not None:
             found, size = header
             if out.columns is None:
@@ -548,8 +570,8 @@ def build(t: Template, pages: Pages) -> Statement:
     if table.columns is None:
         raise StatementError("Couldn't find the transactions table.")
     facts = read_facts(t.facts, pages.lines, table.used)
-    first_page = " ".join(line.text for line in pages.lines if line.page == 1)
-    number = find_number(pages.lines, table.used, t.kind)
+    first_page = " ".join(line.text for line in pages.lines if line.page <= t.header_pages)
+    number = find_number(pages.lines, table.used, t.kind, t.header_pages)
     masks = [number[-4:]] if number else find_masks(first_page)
     start, end = find_period(first_page)
     s = Statement(
@@ -563,7 +585,7 @@ def build(t: Template, pages: Pages) -> Statement:
         period_end=end,
         layout=table.layout,
         number=number,
-        header=header_text(pages.lines, table.used),
+        header=header_text(pages.lines, table.used, t.header_pages),
     )
     if t.kind == "bank":
         s.opening_paise = amount_of(facts["opening"]) if "opening" in facts else table.opening

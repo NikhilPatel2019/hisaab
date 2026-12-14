@@ -459,3 +459,85 @@ def test_icici_netbanking_download_reads_remarks_above_and_below() -> None:
     assert (s.period_start, s.period_end) == (date(2024, 6, 30), date(2024, 9, 30))
     assert s.mask == "4321"
     assert check(s).ok
+
+
+def _sbi_estatement() -> bytes:
+    """SBI's emailed statement for a period: a relationship summary page first, then the table
+    with its headings drawn rather than written (only "Balance" is text), each row's narration
+    starting on a line just above its date. Everything here is made up."""
+    opening = 25_000_00
+    rows = [
+        ("02/11/2026", "DEP TFR", "IMPS/600000000001/SAMPLE EMPLOYER", "SALARY", 60_000_00),
+        ("05/11/2026", "DEBIT ACHDr", "NACH000000000001 Sample Fund", "", -2_500_00),
+        ("09/11/2026", "WDL TFR", "UPI/DR/600000000002/Corner", "Chai/okaxis/Tran", -20_00),
+        ("25/11/2026", "INTEREST CREDIT", "", "", 123_45),
+    ]
+    first = [
+        Item(30, 20, "Welcome:"),
+        Item(30, 100, "Balance(Rs.) Balance(Rs.) Balance(Rs.)"),
+        Item(30, 504, "SB( 01) 1,23,456.78"),
+    ]
+    second = [
+        Item(30, 92, "State Bank of India"),
+        Item(348, 276, "Account Number : 00000004321"),
+        Item(203, 487, "Statement From : 01-11-2026 to 30-11-2026"),
+        Item(514, 536, "Balance"),
+    ]
+    third = [Item(514, 31, "Balance")]
+    bal, top, page = opening, 566.0, second
+    for n, (day, lead, desc, more, amount) in enumerate(rows):
+        if n == 2:
+            page, top = third, 65.0
+        bal += amount
+        if desc:
+            page.append(Item(138, top, lead))
+        else:
+            desc = lead  # a one-line row: the narration sits on the date line
+        page += [
+            Item(27, top + 7, day),
+            Item(82, top + 7, day),
+            Item(138, top + 7, desc),
+            Item(304, top + 7, "-"),
+            Item(383, top + 7, inr(-amount), "R") if amount < 0 else Item(366, top + 7, "-"),
+            Item(465, top + 7, inr(amount), "R") if amount > 0 else Item(446, top + 7, "-"),
+            Item(551, top + 7, inr(bal), "R"),
+        ]
+        if more:
+            page.append(Item(138, top + 19, more))
+        top += 30
+    page += [
+        Item(187, top + 40, "Statement Summary : 01-11-2026 To 30-11-2026"),
+        Item(22, top + 68, "Brought Forward ( ) Dr Count Cr Count"),
+        Item(460, top + 68, "Closing Balance ( )"),
+        Item(103, top + 97, inr(opening) + "CR", "R"),
+        Item(546, top + 97, inr(bal) + "CR", "R"),
+        Item(
+            30,
+            top + 140,
+            "This is a computer generated statement and does not require a signature.",
+        ),
+    ]
+    for n, p in enumerate((second, third), start=1):
+        p.append(Item(260, 750, f"Page no. {n}"))
+    return render([first, second, third])
+
+
+def test_sbi_estatement_with_headings_drawn_not_written() -> None:
+    pages = read_pages(_sbi_estatement())
+    s = formats.read(pages, "bank", "State Bank of India")
+    assert s.format == "sbi-savings-estatement"
+    assert [(r.posted_on, r.amount_paise) for r in s.rows] == [
+        (date(2026, 11, 2), 60_000_00),
+        (date(2026, 11, 5), -2_500_00),
+        (date(2026, 11, 9), -20_00),
+        (date(2026, 11, 25), 123_45),
+    ]
+    # The line above the date starts the row's narration; the one below carries it on.
+    assert s.rows[0].description == "DEP TFR IMPS/600000000001/SAMPLE EMPLOYER SALARY"
+    assert s.rows[2].description == "WDL TFR UPI/DR/600000000002/Corner Chai/okaxis/Tran"
+    assert s.rows[3].description == "INTEREST CREDIT"
+    # Period and account number come from the statement page, after the summary page.
+    assert (s.period_start, s.period_end) == (date(2026, 11, 1), date(2026, 11, 30))
+    assert s.mask == "4321"
+    assert (s.opening_paise, s.closing_paise) == (25_000_00, 25_000_00 + 57_603_45)
+    assert check(s).ok

@@ -49,15 +49,16 @@ def _after(text: str, start: int) -> str | None:
     return _clean(number)
 
 
-def _above_table(lines: Sequence[Line], skip: set[int]) -> list[Line]:
-    """The first page's lines above its transactions table: where the header is."""
-    first = min((i for i in skip if lines[i].page == 1), default=len(lines))
-    return [line for i, line in enumerate(lines[:first]) if line.page == 1]
+def _above_table(lines: Sequence[Line], skip: set[int], pages: int = 1) -> list[Line]:
+    """The first page's lines above its transactions table: where the header is. `pages`: how
+    many pages the header may run over, for statements with a summary page in front."""
+    first = min((i for i in skip if lines[i].page <= pages), default=len(lines))
+    return [line for i, line in enumerate(lines[:first]) if line.page <= pages]
 
 
-def find_number(lines: Sequence[Line], skip: set[int], kind: str) -> str | None:
+def find_number(lines: Sequence[Line], skip: set[int], kind: str, pages: int = 1) -> str | None:
     """The account (bank) or card (card) number in the first page's header, as printed."""
-    header = _above_table(lines, skip)
+    header = _above_table(lines, skip, pages)
     labels = _CARD_LABELS if kind == "card" else _BANK_LABELS
     for label in labels:
         for line in header:
@@ -76,8 +77,8 @@ def find_number(lines: Sequence[Line], skip: set[int], kind: str) -> str | None:
     return None
 
 
-def header_text(lines: Sequence[Line], skip: set[int]) -> str:
-    return " ".join(line.text for line in _above_table(lines, skip))
+def header_text(lines: Sequence[Line], skip: set[int], pages: int = 1) -> str:
+    return " ".join(line.text for line in _above_table(lines, skip, pages))
 
 
 def _institution(name: str) -> str:

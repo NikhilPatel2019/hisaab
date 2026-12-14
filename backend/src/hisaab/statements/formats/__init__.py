@@ -8,7 +8,7 @@ the generic reader takes whatever is left.
 from __future__ import annotations
 
 from hisaab.docs.classify import detect_institution
-from hisaab.statements.engine import Template, build, find_header
+from hisaab.statements.engine import Template, build, header_at
 from hisaab.statements.formats import axis, generic, hdfc, icici, sbi
 from hisaab.statements.model import Kind, Statement
 from hisaab.statements.words import Pages, StatementError
@@ -25,7 +25,7 @@ SEARCH_LINES = 400
 
 def _has_header(t: Template, pages: Pages) -> bool:
     lines = pages.lines[:SEARCH_LINES]
-    return any(find_header(lines, i, t.columns) is not None for i in range(len(lines)))
+    return any(header_at(t, lines, i) is not None for i in range(len(lines)))
 
 
 def choose(pages: Pages, kind: Kind, institution: str | None) -> Template:

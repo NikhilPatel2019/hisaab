@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select, text
 
 from hisaab.db import make_engine
-from hisaab.ledger.payee import clean, clean_card, payee_key, upi_remark
+from hisaab.ledger.payee import clean, clean_card, is_transfer_narration, payee_key, upi_remark
 from hisaab.ledger.rules import _Half, find_pairs, is_own_name
 from hisaab.migrate import downgrade, upgrade
 from hisaab.models import Transaction
@@ -52,6 +52,18 @@ def test_truncated_upi_payees_share_a_key() -> None:
     assert payee_key("Zomato Ltd.") == "zomatoltd"
     assert upi_remark("UPI/R K SHAH/KKBK/612300003333/rent") == "rent"
     assert upi_remark("UPI/A SHOP/shop@okaxis/Paid via CRED/HDFC/612300004444") == "Paid via CRED"
+
+
+def test_sbi_narrations_lose_their_entry_kind_and_branch() -> None:
+    upi = clean(
+        "WDL TFR UPI/DR/600000000001/Corner C/YESB/chai@okaxis/chai 00000000001 AT 01234 SOMEPLACE"
+    )
+    assert (upi.payee, upi.key, upi.remark) == ("Corner C", "cornerc", "chai")
+    assert is_transfer_narration("DEP TFR INB IMPS/600000000002/ASHA VERMA")
+    assert clean("DEBIT ACHDr NACH00000000000001 Sample Fund").payee == "Sample Fund"
+    assert clean("CEMTEX DEP ACHCr NACH00000000000002 SAMPLE STEEL LTD").payee == "Sample Steel Ltd"
+    # Other banks' narrations are left as they are.
+    assert clean("UPI/SHREE KRISHNA DAIRY/612300001111/milk AT 12345 TOWN").remark is not None
 
 
 def test_own_name_survives_upi_truncation() -> None:
