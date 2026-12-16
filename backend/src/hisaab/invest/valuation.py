@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from hisaab.invest import xirr as xirr_mod
 from hisaab.invest.num import value_paise
-from hisaab.ledger.balances import add_months
+from hisaab.ledger.dates import add_months
 from hisaab.models import Account, BalanceSnapshot, Holding, Instrument, InvestmentTxn, Price
 
 log = logging.getLogger("hisaab.invest")

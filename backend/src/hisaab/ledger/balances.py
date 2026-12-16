@@ -5,13 +5,14 @@ Written with plain SQL aggregates that behave the same on SQLite, PostgreSQL and
 
 from __future__ import annotations
 
-import calendar
 from datetime import date, timedelta
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, and_, case, extract, func, select
+from sqlalchemy import and_, case, extract, func, select
 from sqlalchemy.orm import Session
 
+from hisaab.ledger import recurring, spending
+from hisaab.ledger.dates import add_months, month_end, month_key
 from hisaab.models import Account, BalanceSnapshot, Category, Transaction
 
 GROUPS: list[tuple[str, str, tuple[str, ...]]] = [
@@ -24,17 +25,6 @@ GROUPS: list[tuple[str, str, tuple[str, ...]]] = [
     ("loans", "Loans", ("loan", "other_liability")),
 ]
 GROUP_OF = {kind: key for key, _, kinds in GROUPS for kind in kinds}
-
-
-def month_end(d: date) -> date:
-    return d.replace(day=calendar.monthrange(d.year, d.month)[1])
-
-
-def add_months(d: date, n: int) -> date:
-    m = d.month - 1 + n
-    y = d.year + m // 12
-    m = m % 12 + 1
-    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def balances_on(session: Session, on: date) -> dict[int, int]:
@@ -147,35 +137,19 @@ class Dashboard(BaseModel):
     stale_accounts: list[StaleAccount]
     recent: list[RecentTxn]
     has_data: bool
-
-
-def _spend_expr() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
-    """Spending = money out on expense categories (net of refunds) plus uncategorised debits."""
-    is_expense = Category.kind == "expense"
-    uncategorised_out = and_(Transaction.category_id.is_(None), Transaction.amount_paise < 0)
-    return is_expense, uncategorised_out
+    upcoming: recurring.Upcoming | None = None
+    flags: list[recurring.Flag] = []
 
 
 def cashflow(session: Session, start: date, end: date) -> list[MonthFlow]:
     y = extract("year", Transaction.posted_on)
     m = extract("month", Transaction.posted_on)
-    is_expense, uncategorised_out = _spend_expr()
     rows = session.execute(
         select(
             y,
             m,
             func.coalesce(
                 func.sum(case((Category.kind == "income", Transaction.amount_paise), else_=0)), 0
-            ),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (is_expense, Transaction.amount_paise),
-                        (uncategorised_out, Transaction.amount_paise),
-                        else_=0,
-                    )
-                ),
-                0,
             ),
             func.coalesce(
                 func.sum(case((Category.kind == "investment", Transaction.amount_paise), else_=0)),
@@ -187,6 +161,8 @@ def cashflow(session: Session, start: date, end: date) -> list[MonthFlow]:
         .group_by(y, m)
     ).all()
     found = {(int(r[0]), int(r[1])): r for r in rows}
+    # Spending nets money back within each category and month (never below zero).
+    spent = spending.monthly_spent(spending.fetch(session, start.replace(day=1), end))
     out = []
     cursor = start.replace(day=1)
     while cursor <= end:
@@ -195,27 +171,12 @@ def cashflow(session: Session, start: date, end: date) -> list[MonthFlow]:
             MonthFlow(
                 month=f"{cursor.year}-{cursor.month:02d}",
                 income_paise=int(r[2]) if r else 0,
-                spent_paise=-int(r[3]) if r else 0,
-                invested_paise=-int(r[4]) if r else 0,
+                spent_paise=spent.get(month_key(cursor), 0),
+                invested_paise=-int(r[3]) if r else 0,
             )
         )
         cursor = add_months(cursor, 1)
     return out
-
-
-def _daily_spend(session: Session, start: date, end: date) -> dict[date, int]:
-    is_expense, uncategorised_out = _spend_expr()
-    rows = session.execute(
-        select(Transaction.posted_on, func.sum(Transaction.amount_paise))
-        .outerjoin(Category, Transaction.category_id == Category.id)
-        .where(
-            Transaction.posted_on >= start,
-            Transaction.posted_on <= end,
-            (is_expense) | (uncategorised_out),
-        )
-        .group_by(Transaction.posted_on)
-    ).all()
-    return {r[0]: -int(r[1]) for r in rows}
 
 
 def dashboard(session: Session, today: date, months: int = 12) -> Dashboard:
@@ -249,37 +210,33 @@ def dashboard(session: Session, today: date, months: int = 12) -> Dashboard:
     flows = cashflow(session, add_months(month_start, -(min(months, 12) - 1)), today)
 
     last_month_start = last_month_end.replace(day=1)
-    daily = _daily_spend(session, last_month_start, today)
+    two_months = spending.fetch(session, last_month_start, today)
+    running = spending.running_spent(two_months)
     pace = []
     this_total = last_total = 0
     last_days = last_month_end.day
     for day in range(1, max(today.day, last_days) + 1):
         this_val = last_val = None
         if day <= today.day:
-            this_total += daily.get(month_start.replace(day=day), 0)
+            this_total = running.get(month_start.replace(day=day), this_total)
             this_val = this_total
         if day <= last_days:
-            last_total += daily.get(last_month_start.replace(day=day), 0)
+            last_total = running.get(last_month_start.replace(day=day), last_total)
             last_val = last_total
         pace.append(DayPace(day=day, this_month_paise=this_val, last_month_paise=last_val))
     same_day = (
         next((p.last_month_paise for p in pace if p.day == min(today.day, last_days)), 0) or 0
     )
 
-    is_expense, uncategorised_out = _spend_expr()
-    top = session.execute(
-        select(Category.id, Category.name, func.sum(Transaction.amount_paise))
-        .select_from(Transaction)
-        .outerjoin(Category, Transaction.category_id == Category.id)
-        .where(Transaction.posted_on >= month_start, Transaction.posted_on <= today)
-        .where((is_expense) | (uncategorised_out))
-        .group_by(Category.id, Category.name)
-    ).all()
+    this_month = [r for r in two_months if r.posted_on >= month_start]
+    names = {r.category_id: r.category for r in this_month}
     top_categories = sorted(
         (
-            CategorySpend(category_id=r[0], name=r[1] or "Not sorted yet", spent_paise=-int(r[2]))
-            for r in top
-            if r[2]
+            CategorySpend(
+                category_id=cid, name=names.get(cid) or spending.NOT_SORTED, spent_paise=paise
+            )
+            for cid, paise in spending.spent_by_category(this_month).items()
+            if paise
         ),
         key=lambda c: -c.spent_paise,
     )[:6]
@@ -342,4 +299,6 @@ def dashboard(session: Session, today: date, months: int = 12) -> Dashboard:
         stale_accounts=stale,
         recent=recent,
         has_data=bool(accounts),
+        upcoming=recurring.upcoming(session, today, 30),
+        flags=recurring.flags(session, today),
     )

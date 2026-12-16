@@ -623,7 +623,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sy.add_argument(
         "--only",
-        help="comma-separated steps: postbox,cas,statements,categories,brokers,prices,revalue",
+        help=(
+            "comma-separated steps: "
+            "postbox,cas,statements,categories,recurring,brokers,prices,revalue"
+        ),
     )
     sy.add_argument("--skip", help="comma-separated steps to leave out")
     sy.add_argument("--broker", help="only this broker connection (id or name)")
