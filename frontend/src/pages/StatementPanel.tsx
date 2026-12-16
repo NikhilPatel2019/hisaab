@@ -401,12 +401,23 @@ export function LastStatement({ accountId, card }: { accountId: number; card: bo
         </Link>
       )}
       {d && d.total_due_paise !== null && (
-        <Chip tone={d.total_due_paise > 0 ? "warn" : "plain"}>
+        <Chip tone={d.status === "paid" ? "up" : d.total_due_paise > 0 ? (d.overdue ? "down" : "warn") : "plain"}>
           {d.total_due_paise > 0
             ? `${money(d.total_due_paise, { exact: true })} due${d.due_date ? ` by ${shortDate(d.due_date)}` : ""}${
                 d.minimum_due_paise ? ` · minimum ${money(d.minimum_due_paise, { exact: true })}` : ""
               }`
             : "Nothing due on the last bill"}
+        </Chip>
+      )}
+      {d && d.total_due_paise !== null && d.total_due_paise > 0 && d.status && d.status !== "nothing_due" && (
+        <Chip tone={d.status === "paid" ? "up" : d.overdue ? "down" : "warn"}>
+          {d.status === "paid"
+            ? "✓ Paid"
+            : d.status === "part_paid"
+              ? `Part paid: ${money(d.paid_paise ?? 0, { exact: true })}${d.overdue ? " · overdue" : ""}`
+              : d.overdue
+                ? "Not paid · overdue"
+                : "Not paid yet"}
         </Chip>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { client, type Dashboard, type DocStats, type NeedItem, ok } from "../api/client";
+import { client, type Dashboard, type DocStats, type Flag, type NeedItem, ok, type Upcoming } from "../api/client";
 import { BarChart, LineChart } from "../components/Charts";
 import { Amount, Chip, Delta, Empty, ErrorBox, Loading, PageHead } from "../components/ui";
 import { compact, longDate, money, monthLabel, shortDate } from "../format";
@@ -76,6 +76,8 @@ export function Home() {
 
         <NeedsYou d={d} docs={docs.data} sync={sync.data?.needs_you} />
 
+        {(d.flags ?? []).length > 0 && <Flags flags={d.flags ?? []} />}
+
         <div className="s12" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 20 }}>
           {d.groups.map((g) => (
             <Link key={g.key} href="/accounts" className="card row-link" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start", borderBottom: "1px solid var(--line)" }}>
@@ -95,8 +97,8 @@ export function Home() {
             <h2 id="pace" className="d h2">
               {monthLabel(d.as_of.slice(0, 7), true)} so far
             </h2>
-            <Link href="/transactions" className="lnk">
-              See transactions
+            <Link href="/spending" className="lnk">
+              See spending
             </Link>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
@@ -122,15 +124,20 @@ export function Home() {
         </section>
 
         <section className="card s5" aria-labelledby="where">
-          <h2 id="where" className="d h2" style={{ marginBottom: 12 }}>
-            Where it went this month
-          </h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
+            <h2 id="where" className="d h2">
+              Where it went this month
+            </h2>
+            <Link href="/spending" className="lnk">
+              Spending
+            </Link>
+          </div>
           {d.top_categories.length === 0 && <p className="sub">No spending yet this month.</p>}
           {d.top_categories.map((c) => {
             const max = d.top_categories[0].spent_paise || 1;
             const unsorted = c.category_id === null || c.category_id === undefined;
             return (
-              <Link key={c.name} href={unsorted ? "/sort" : `/transactions?category=${c.category_id}`} className="row-link" style={{ gridTemplateColumns: "minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)" }}>
+              <Link key={c.name} href={unsorted ? "/sort" : "/spending"} className="row-link" style={{ gridTemplateColumns: "minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)" }}>
                 <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <span style={{ fontSize: 14, fontWeight: 500 }}>{c.name}</span>
                   <span style={{ height: 6, borderRadius: 999, background: "var(--well)" }}>
@@ -145,7 +152,26 @@ export function Home() {
           })}
         </section>
 
-        <section className="card s8" aria-labelledby="flow" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {d.upcoming && <UpcomingCard u={d.upcoming} />}
+
+        <section className="card s6" aria-labelledby="recent">
+          <h2 id="recent" className="d h2" style={{ marginBottom: 8 }}>
+            Latest
+          </h2>
+          {d.recent.map((t) => (
+            <div key={t.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 12, alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--sep)" }}>
+              <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.payee || t.description}</span>
+                <span className="sub">
+                  {shortDate(t.posted_on)} · {t.category ?? "Not sorted yet"}
+                </span>
+              </span>
+              <Amount paise={t.amount_paise} />
+            </div>
+          ))}
+        </section>
+
+        <section className="card s12" aria-labelledby="flow" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 id="flow" className="d h2">
             Money in and out
           </h2>
@@ -162,23 +188,6 @@ export function Home() {
             ariaLabel="Income, spending and investing for the last six months"
           />
           <span className="sub">Transfers between your own accounts and card bill payments aren’t counted twice.</span>
-        </section>
-
-        <section className="card s4" aria-labelledby="recent">
-          <h2 id="recent" className="d h2" style={{ marginBottom: 8 }}>
-            Latest
-          </h2>
-          {d.recent.map((t) => (
-            <div key={t.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 12, alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--sep)" }}>
-              <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.payee || t.description}</span>
-                <span className="sub">
-                  {shortDate(t.posted_on)} · {t.category ?? "Not sorted yet"}
-                </span>
-              </span>
-              <Amount paise={t.amount_paise} />
-            </div>
-          ))}
         </section>
 
         {owed.length > 0 && <span className="sub s12">Card balances are what you owe now; they aren’t losses.</span>}
@@ -285,6 +294,85 @@ function Welcome({ onLoaded }: { onLoaded: () => void }) {
         or type them in. Demo data is a made-up household you can remove in one click from Settings.
       </Empty>
       {err && <ErrorBox message={err} />}
+    </div>
+  );
+}
+
+function UpcomingCard({ u }: { u: Upcoming }) {
+  const shown = u.items.slice(0, 8);
+  const state: Record<string, { text: string; tone: "up" | "warn" | "down" | "plain" }> = {
+    missed: { text: "missed", tone: "warn" },
+    unpaid: { text: "unpaid", tone: "warn" },
+    part_paid: { text: "part paid", tone: "warn" },
+    paid: { text: "paid", tone: "up" },
+    nothing_due: { text: "nothing due", tone: "plain" },
+  };
+  return (
+    <section className="card s6" aria-labelledby="upc" style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 4 }}>
+        <h2 id="upc" className="d h2">
+          Upcoming {u.days} days
+        </h2>
+        <Link href="/recurring" className="lnk">
+          Recurring
+        </Link>
+      </div>
+      <span className="sub" style={{ marginBottom: 8 }}>
+        {money(u.out_paise, { exact: false })} going out{u.in_paise > 0 ? ` · ${money(u.in_paise, { exact: false })} coming in` : ""}
+      </span>
+      {u.items.length === 0 && (
+        <p className="body">
+          Nothing scheduled. Confirm recurring payments on the <Link href="/recurring" className="lnk">Recurring</Link> page and they show here.
+        </p>
+      )}
+      {shown.map((it) => {
+        const st = state[it.state];
+        const href = it.source === "card" ? `/accounts/${it.account_id}` : `/recurring?series=${it.series_id}`;
+        return (
+          <Link key={`${it.source}-${it.series_id ?? it.account_id}-${it.due_on}`} href={href} className="row-link" style={{ gridTemplateColumns: "56px minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)", alignItems: "center" }}>
+            <span className="n sub" style={{ whiteSpace: "nowrap" }}>
+              {shortDate(it.due_on)}
+            </span>
+            <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.name}</span>
+              {st && <Chip tone={st.tone}>{st.text}</Chip>}
+            </span>
+            <span className="n" style={{ fontWeight: 600, color: it.direction === "in" ? "var(--up)" : "var(--ink)", whiteSpace: "nowrap" }}>
+              {it.direction === "in" ? "+" : ""}
+              {it.varies ? "~" : ""}
+              {money(it.amount_paise, { exact: false })}
+            </span>
+          </Link>
+        );
+      })}
+      {u.items.length > shown.length && (
+        <Link href="/recurring" className="lnk" style={{ marginTop: 8, fontSize: 13 }}>
+          {u.items.length - shown.length} more
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/** One line per thing that changed or didn't happen: a missed SIP, a new price, an unpaid card bill. */
+function Flags({ flags }: { flags: Flag[] }) {
+  return (
+    <div className="s12" role="list" aria-label="Recurring payments to look at" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {flags.map((f) => (
+        <Link
+          key={`${f.kind}-${f.series_id ?? f.account_id}`}
+          role="listitem"
+          href={f.href}
+          className="card row-link"
+          style={{ gridTemplateColumns: "10px minmax(0,1fr) auto", padding: "10px 16px", alignItems: "center", borderBottom: "1px solid var(--line)" }}
+        >
+          <span style={{ width: 10, height: 10, borderRadius: 999, background: f.kind === "price_changed" || f.kind === "continues" ? "var(--acc)" : "var(--warn)" }} />
+          <span style={{ fontSize: 14 }}>{f.text}</span>
+          <span className="lnk" style={{ fontSize: 13 }}>
+            Look
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }

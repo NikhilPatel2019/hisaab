@@ -20,6 +20,7 @@ const STEP_LABEL: Record<string, string> = {
   cas: "CAS",
   statements: "Bank and card",
   categories: "Categories",
+  recurring: "Recurring",
   brokers: "Brokers",
   prices: "Prices",
   revalue: "Values",

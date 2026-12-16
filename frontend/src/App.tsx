@@ -7,7 +7,9 @@ import { Home } from "./pages/Home";
 import { Import } from "./pages/Import";
 import { Invest } from "./pages/Invest";
 import { Postbox } from "./pages/Postbox";
+import { Recurring } from "./pages/Recurring";
 import { Settings } from "./pages/Settings";
+import { Spending } from "./pages/Spending";
 import { Transactions } from "./pages/Transactions";
 import { Sort } from "./pages/Sort";
 import { Link, match, useLocation } from "./router";
@@ -163,6 +165,8 @@ function SetupNeeded({ toggle }: { toggle: React.ReactNode }) {
 const NAV: [string, string][] = [
   ["Home", "/"],
   ["Accounts", "/accounts"],
+  ["Spending", "/spending"],
+  ["Recurring", "/recurring"],
   ["Invest", "/invest"],
   ["Transactions", "/transactions"],
   ["Postbox", "/postbox"],
@@ -177,6 +181,8 @@ function Shell({ toggle, onLogout }: { toggle: React.ReactNode; onLogout: () => 
   else if (path === "/accounts") page = <Accounts />;
   else if (accountMatch && /^\d+$/.test(accountMatch.id)) page = <AccountDetail id={Number(accountMatch.id)} />;
   else if (path === "/transactions") page = <Transactions />;
+  else if (path === "/spending") page = <Spending />;
+  else if (path === "/recurring") page = <Recurring />;
   else if (path === "/sort") page = <Sort />;
   else if (path === "/import") page = <Import />;
   else if (path === "/postbox") page = <Postbox />;

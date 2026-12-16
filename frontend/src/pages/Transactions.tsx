@@ -186,6 +186,68 @@ export function WhyTag({ t }: { t: Txn }) {
   );
 }
 
+/** A small "recurring" tag on rows linked to a confirmed series; it opens the series. */
+export function RecurringTag({ t }: { t: Txn }) {
+  if (!t.recurring_id || !t.recurring) return null;
+  return (
+    <Link
+      href={`/recurring?series=${t.recurring_id}`}
+      className="chip"
+      title={`Part of ${t.recurring}`}
+      onClick={(e) => e.stopPropagation()}
+      style={{ background: "var(--acc-tint)", color: "var(--acc-ink)", fontSize: 11, padding: "2px 8px", marginTop: 4, display: "inline-block" }}
+    >
+      recurring
+    </Link>
+  );
+}
+
+type LinkedQuery = {
+  date_from?: string;
+  date_to?: string;
+  group?: string;
+  payee_key?: string;
+  direction?: "in" | "out";
+  spending?: boolean;
+  recurring_id?: number;
+};
+
+/** Read ?from=&to=&group=&payee_key=&direction=&spending=1&recurring= into the API query, with a label. */
+function linkedFilters(query: URLSearchParams): { query: LinkedQuery; label: string | null } {
+  const out: LinkedQuery = {};
+  const parts: string[] = [];
+  const from = query.get("from");
+  const to = query.get("to");
+  if (from) out.date_from = from;
+  if (to) out.date_to = to;
+  if (from || to) parts.push(from && to ? `${shortDate(from)} – ${shortDate(to)}` : from ? `from ${shortDate(from)}` : `to ${shortDate(to ?? "")}`);
+  const group = query.get("group");
+  if (group) {
+    out.group = group;
+    parts.push(group);
+  }
+  const payee = query.get("payee_key");
+  if (payee) {
+    out.payee_key = payee;
+    parts.push(query.get("payee") ?? "one payee");
+  }
+  const dir = query.get("direction");
+  if (dir === "in" || dir === "out") {
+    out.direction = dir;
+    parts.push(dir === "in" ? "money in" : "money out");
+  }
+  if (query.get("spending") === "1") {
+    out.spending = true;
+    parts.push("spending only");
+  }
+  const rec = query.get("recurring");
+  if (rec && /^\d+$/.test(rec)) {
+    out.recurring_id = Number(rec);
+    parts.push(query.get("series") ?? "one recurring payment");
+  }
+  return { query: out, label: parts.length ? parts.join(" · ") : null };
+}
+
 const PAGE = 50;
 
 export function TxnTable({ accountId, onChanged }: { accountId?: number; onChanged?: () => void }) {
@@ -198,6 +260,8 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
   const [limit, setLimit] = useState(PAGE);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [adding, setAdding] = useState(query.get("new") === "1");
+  // Filters other pages link in with (Spending, Recurring): shown as one chip, cleared together.
+  const [linked, setLinked] = useState(() => linkedFilters(query));
   // After a category change: "also the other N from this payee?"
   const [prompt, setPrompt] = useState<{ txn: Txn; n: number } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -219,12 +283,13 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
               account_id: account ?? undefined,
               category_id: category ?? undefined,
               uncategorised: uncat || undefined,
+              ...linked.query,
               limit,
             },
           },
         }),
       ),
-    [debounced, account, category, uncat, limit],
+    [debounced, account, category, uncat, limit, linked],
   );
 
   async function setTxnCategory(t: Txn, id: number | null) {
@@ -305,6 +370,23 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
         </button>
       </div>
 
+      {linked.label && (
+        <Chip tone="acc" style={{ alignSelf: "flex-start", display: "inline-flex", gap: 8, alignItems: "center" }}>
+          <span>{linked.label}</span>
+          <button
+            type="button"
+            className="lnk"
+            aria-label="Clear this filter"
+            onClick={() => {
+              setLinked(linkedFilters(new URLSearchParams()));
+              navigate(location.pathname);
+            }}
+            style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit", fontWeight: 700 }}
+          >
+            ✕
+          </button>
+        </Chip>
+      )}
       {prompt && (
         <div className="card" role="status" style={{ background: "var(--acc-tint)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 16px" }}>
           <span className="body" style={{ flex: "1 1 260px" }}>
@@ -368,6 +450,7 @@ export function TxnTable({ accountId, onChanged }: { accountId?: number; onChang
                       <td onClick={(e) => e.stopPropagation()}>
                         <CategorySelect small categories={cats.data ?? []} value={t.category_id} onChange={(id) => setTxnCategory(t, id)} label={`Category for ${t.payee || t.description}`} />
                         <WhyTag t={t} />
+                        <RecurringTag t={t} />
                       </td>
                       <td className="num">
                         <Amount paise={t.amount_paise} />
