@@ -250,6 +250,7 @@ def test_card_dues(logged_in: TestClient) -> None:
     si = read(c, doc["document_id"])
     assert si["status"] == "posted" and si["account_id"] == card, si
     dues = c.get(f"/api/accounts/{card}/dues").json()
+    dues.pop("overdue")  # depends on today's date
     assert dues == {
         "account_id": card,
         "statement_id": si["id"],
@@ -258,6 +259,8 @@ def test_card_dues(logged_in: TestClient) -> None:
         "minimum_due_paise": 150_000,
         "due_date": "2026-12-02",
         "credit_limit_paise": 20_000_000,
+        "paid_paise": 0,
+        "status": "unpaid",
     }
     # Owed on a card is negative in the ledger; the previous balance became the opening one.
     assert balance(c, card) == -1_966_350
