@@ -355,7 +355,7 @@ def test_tradebook_and_contract_note_for_the_same_trade_make_one_row(
     doc = db.get(Document, up["document_id"])
     assert doc is not None and doc.kind == "broker" and doc.mime == "text/csv"
     refresh(logged_in)
-    db.expire_all()
+    db.rollback()  # a fresh snapshot: MySQL keeps the old one inside a transaction
     rows = list(db.scalars(select(InvestmentTxn).order_by(InvestmentTxn.txn_date)))
     assert [(t.type, t.units_e6 // E6, t.account_id) for t in rows] == [
         ("BUY", 10, acc.id),
@@ -368,7 +368,7 @@ def test_tradebook_and_contract_note_for_the_same_trade_make_one_row(
     up = upload(logged_in, "CN-2026-09-15.pdf", contract_note("5550003"), "application/pdf")
     assert up["status"] == "filed"
     refresh(logged_in)
-    db.expire_all()
+    db.rollback()  # a fresh snapshot: MySQL keeps the old one inside a transaction
     rows = list(db.scalars(select(InvestmentTxn)))
     assert len(rows) == 3
     sell = next(t for t in rows if t.type == "SELL")
