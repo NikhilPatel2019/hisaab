@@ -80,6 +80,8 @@ class NeedItem(BaseModel):
         "statement_ambiguous",
         "statement_scan",
         "statement_differs",
+        "tax_units",
+        "tax_sip",
     ]
     title: str
     href: str
@@ -143,6 +145,12 @@ def needs_you(db: Session) -> list[NeedItem]:
     out.extend(
         NeedItem(kind=kind, title=title, href=href)  # type: ignore[arg-type]
         for kind, title, href in statement_needs(db)
+    )
+    from hisaab.tax.checks import needs_you as tax_needs
+
+    out.extend(
+        NeedItem(kind=kind, title=title, href=href)  # type: ignore[arg-type]
+        for kind, title, href in tax_needs(db)
     )
     last = orchestrator.last_run(db, full_only=True)
     if last is not None and last.status in ("failed", "partial"):

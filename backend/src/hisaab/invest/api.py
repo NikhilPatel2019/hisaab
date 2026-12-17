@@ -41,6 +41,7 @@ def today(request: Request) -> date:
 
 
 class HoldingOut(BaseModel):
+    holding_id: int | None = None
     account_id: int
     account_name: str
     instrument_id: int
@@ -152,6 +153,7 @@ def get_portfolio(request: Request, db: Db, account_id: int | None = None) -> Po
         stale = (on - p.price_date).days > STALE_AFTER_DAYS.get(p.instrument.kind, 40)
         rows.append(
             HoldingOut(
+                holding_id=p.holding_id,
                 account_id=p.account.id,
                 account_name=p.account.name,
                 instrument_id=p.instrument.id,

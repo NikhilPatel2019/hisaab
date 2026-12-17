@@ -18,6 +18,7 @@ from hisaab.migrate import downgrade, upgrade
 from hisaab.models import (
     AppMeta,
     BrokerConnection,
+    CapitalGain,
     CasImport,
     Connector,
     DocRule,
@@ -32,6 +33,9 @@ from hisaab.models import (
     Secret,
     StatementImport,
     SyncRun,
+    TaxEntry,
+    TaxSettings,
+    TradeImport,
     Transaction,
 )
 from hisaab.secretstore import new_key
@@ -81,6 +85,10 @@ def wipe_all(s: Session) -> None:
         SyncRun,
         Lock,
         BrokerConnection,
+        CapitalGain,
+        TradeImport,
+        TaxEntry,
+        TaxSettings,
         CasImport,
         Holding,
         InvestmentTxn,
@@ -97,6 +105,7 @@ def wipe_all(s: Session) -> None:
             AppMeta.name.like("unlock.%")
             | AppMeta.name.like("invest.%")
             | AppMeta.name.like("sync.%")
+            | AppMeta.name.like("tax.%")
         )
     )
     s.execute(delete(Secret))

@@ -101,11 +101,13 @@ def kick_cas_import(request: Request, db: Session) -> None:
     """If the postbox now holds a CAS or a statement we haven't read, read it in the background."""
     from hisaab.invest.importer import pending
     from hisaab.statements import importer as statements
+    from hisaab.tax import trades as tax_trades
 
     settings = request.app.state.settings
     cas_waiting = settings.auto_import_cas and bool(pending(db))
     statements_waiting = settings.auto_import_statements and bool(statements.pending(db))
-    if not (cas_waiting or statements_waiting):
+    trades_waiting = bool(tax_trades.pending(db))
+    if not (cas_waiting or statements_waiting or trades_waiting):
         return
     factory, vault, box = request.app.state.sessionmaker, vault_of(request), optional_box(request)
     on = datetime.now(ZoneInfo(settings.timezone)).date()
@@ -116,6 +118,11 @@ def kick_cas_import(request: Request, db: Session) -> None:
         if statements_waiting:
             with factory() as s:
                 statements.import_pending(s, vault, box, auto_post=True)
+        if trades_waiting or cas_waiting:
+            from hisaab.tax import jobs as tax_jobs
+
+            with factory() as s:
+                tax_jobs.refresh(s, vault, box)
 
     runner_of(request).start_job("Reading new statements", job)
 

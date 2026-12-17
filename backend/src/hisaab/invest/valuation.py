@@ -40,6 +40,7 @@ class Position:
     price_source: str
     value_paise: int
     cost_paise: int | None
+    holding_id: int | None = None
 
 
 def holdings_accounts(session: Session) -> list[Account]:
@@ -128,6 +129,7 @@ def positions(session: Session, on: date, account_id: int | None = None) -> list
                     src,
                     value,
                     h.cost_paise,
+                    h.id,
                 )
             )
     return out

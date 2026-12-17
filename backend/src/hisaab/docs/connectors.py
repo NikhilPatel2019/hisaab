@@ -146,7 +146,7 @@ class FolderSource:
             raise ConnectorError(f"The folder {self.root} doesn't exist on this server.")
         files = self.root.rglob("*") if self.recursive else self.root.glob("*")
         for path in sorted(files):
-            if not path.is_file() or path.suffix.lower() != ".pdf":
+            if not path.is_file() or path.suffix.lower() not in (".pdf", ".csv", ".xlsx"):
                 continue
             st = path.stat()
             ref = f"{path.resolve().as_posix()}|{st.st_size}|{st.st_mtime_ns}"

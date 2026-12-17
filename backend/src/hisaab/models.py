@@ -529,6 +529,10 @@ class Instrument(Base):
     amfi_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
     symbol: Mapped[str | None] = mapped_column(String(40), nullable=True)
     asset_class: Mapped[str] = mapped_column(String(10), default="other")
+    # How its gains are taxed (see tax/classes.py). Empty means "work it out"; "you" in
+    # tax_class_source means you set it and it's never changed for you.
+    tax_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    tax_class_source: Mapped[str] = mapped_column(String(4), default="auto", server_default="auto")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -570,11 +574,22 @@ class Price(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+INVEST_TXN_SOURCES = ("cas", "tradebook", "contract_note", "broker", "manual")
+# Types hisaab writes itself, next to the ones a CAS uses (PURCHASE, REDEMPTION, SWITCH_IN…).
+# Units are signed: positive in, negative out. So is the amount: what was paid for units in,
+# what was received for units out.
+TRADE_TYPES = ("BUY", "SELL", "BONUS", "SPLIT", "MERGER_IN", "MERGER_OUT")
+
+
 class InvestmentTxn(Base):
-    """A purchase, redemption, switch or dividend from a detailed CAMS/KFintech CAS."""
+    """A purchase, redemption, switch or dividend from a detailed CAMS/KFintech CAS, or a
+    share bought or sold from a broker's tradebook or contract note."""
 
     __tablename__ = "investment_txns"
-    __table_args__ = (UniqueConstraint("account_id", "dedupe_hash"),)
+    __table_args__ = (
+        UniqueConstraint("account_id", "dedupe_hash"),
+        Index("ix_investment_txns_trade_ref", "trade_ref"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
@@ -591,6 +606,14 @@ class InvestmentTxn(Base):
     document_id: Mapped[int | None] = mapped_column(
         ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
+    source: Mapped[str] = mapped_column(String(16), default="cas", server_default="cas")
+    # The exchange's trade number, so a tradebook and a contract note find the same trade.
+    trade_ref: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Brokerage, exchange and clearing charges, SEBI fee, stamp duty and GST on them: part of
+    # the cost of a buy, taken off the value of a sale. STT is kept apart: it isn't deductible.
+    charges_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stt_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class CasImport(Base):
@@ -683,3 +706,114 @@ class Lock(Base):
     owner: Mapped[str] = mapped_column(String(64))
     acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# --- tax (M8) -----------------------------------------------------------------------------------
+
+TRADE_DOC_KINDS = ("tradebook", "contract_note", "tax_pnl")
+TERMS = ("short", "long")
+
+
+class TradeImport(Base):
+    """The result of reading one broker document: a tradebook, a contract note or a Tax P&L."""
+
+    __tablename__ = "trade_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), unique=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))  # ok | warnings | failed | needs_account
+    message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    rows: Mapped[int] = mapped_column(Integer, default=0)
+    added: Mapped[int] = mapped_column(Integer, default=0)
+    updated: Mapped[int] = mapped_column(Integer, default=0)
+    # A Tax P&L's sales, as JSON, for the cross-check. Empty for trades: those become rows.
+    data: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class CapitalGain(Base):
+    """One closed lot: the units of one purchase that one sale used up (FIFO). Rebuilt in full
+    from investment_txns whenever they change, so it's never edited by hand."""
+
+    __tablename__ = "capital_gains"
+    __table_args__ = (
+        Index("ix_capital_gains_tax_year", "tax_year"),
+        Index("ix_capital_gains_sell_txn_id", "sell_txn_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id", ondelete="CASCADE"))
+    folio: Mapped[str] = mapped_column(String(40), default="")
+    sell_txn_id: Mapped[int] = mapped_column(ForeignKey("investment_txns.id", ondelete="CASCADE"))
+    # None when the units came from before the first trade hisaab knows of.
+    buy_txn_id: Mapped[int | None] = mapped_column(
+        ForeignKey("investment_txns.id", ondelete="SET NULL"), nullable=True
+    )
+    units_e6: Mapped[int] = mapped_column(BigInteger)
+    buy_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sell_date: Mapped[date] = mapped_column(Date)
+    cost_paise: Mapped[int] = mapped_column(BigInteger)  # with the buy's charges
+    sale_paise: Mapped[int] = mapped_column(BigInteger)  # before the sale's charges
+    charges_paise: Mapped[int] = mapped_column(BigInteger, default=0)  # the sale's share
+    stt_paise: Mapped[int] = mapped_column(BigInteger, default=0)  # not deducted; shown
+    gain_paise: Mapped[int] = mapped_column(BigInteger)
+    holding_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    term: Mapped[str] = mapped_column(String(5))
+    tax_class: Mapped[str] = mapped_column(String(16))
+    tax_year: Mapped[str] = mapped_column(String(7))  # "2026-27"
+    rules_version: Mapped[str] = mapped_column(String(20))
+    # Something to look at: "no purchase found", "intraday", "approximate cost".
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+TAX_ENTRY_KINDS = (
+    "salary_gross",
+    "tds",
+    "advance_tax",
+    "self_assessment",
+    "deduction_80c",
+    "deduction_80d",
+    "deduction_other",
+    "other_income",
+    "loss_cf_st",
+    "loss_cf_lt",
+)
+
+
+class TaxEntry(Base):
+    """A figure you give for a tax year: gross salary from Form 16, TDS, a tax payment, a
+    deduction, a loss carried forward from an earlier year."""
+
+    __tablename__ = "tax_entries"
+    __table_args__ = (Index("ix_tax_entries_tax_year", "tax_year"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tax_year: Mapped[str] = mapped_column(String(7))
+    kind: Mapped[str] = mapped_column(String(20))
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    # When it was paid (TDS, advance tax): decides which instalment it counts towards.
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="you", server_default="you")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TaxSettings(Base):
+    """One row: which regime you want compared first, and your age band."""
+
+    __tablename__ = "tax_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    regime: Mapped[str] = mapped_column(String(4), default="auto", server_default="auto")
+    age_band: Mapped[str] = mapped_column(String(8), default="below60", server_default="below60")
+    resident: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

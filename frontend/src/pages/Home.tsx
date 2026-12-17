@@ -76,6 +76,8 @@ export function Home() {
 
         <NeedsYou d={d} docs={docs.data} sync={sync.data?.needs_you} />
 
+        <TaxCard />
+
         {(d.flags ?? []).length > 0 && <Flags flags={d.flags ?? []} />}
 
         <div className="s12" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 20 }}>
@@ -207,7 +209,55 @@ const SYNC_SUB: Record<NeedItem["kind"], string> = {
   statement_ambiguous: "Say whether those rows are already in your ledger.",
   statement_scan: "Scans can’t be read. Download the e-statement instead.",
   statement_differs: "The ledger and the statement disagree on its last day.",
+  tax_units: "A bonus, split or missing year of trades. See the checks on the Tax page.",
+  tax_sip: "Money went to a SIP but no fund units turned up.",
 };
+
+/** Tax on Home: from January to March (harvest and the 15 March instalment), or whenever the
+ *  estimate is missing something. Otherwise it stays out of the way. */
+function TaxCard() {
+  const s = useAsync(() => ok(client.GET("/api/tax/summary")), []);
+  const d = s.data;
+  if (!d) return null;
+  const month = new Date().getMonth() + 1;
+  const season = month >= 1 && month <= 3;
+  if (!season && d.missing.length === 0) return null;
+  const chosen = d.regimes.find((r) => r.regime === d.chosen);
+  const n = d.next_instalment;
+  return (
+    <section className="card s6 stack" aria-labelledby="home-tax">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h2 id="home-tax" className="d h2">
+          Tax {d.year}
+        </h2>
+        <Link href="/tax" className="sub">
+          Open
+        </Link>
+      </div>
+      <span className="d n" style={{ fontSize: 28, fontWeight: 800 }}>
+        {money(chosen?.total_paise ?? 0, { exact: false })}
+      </span>
+      <span className="sub">
+        Estimated, {d.chosen} regime · {money(d.to_pay_paise, { exact: false })} still to pay
+      </span>
+      {season && d.gains.exemption_left_paise > 0 && (
+        <span className="body">
+          {money(d.gains.exemption_left_paise, { exact: false })} of tax-free long-term gain left before 31 March.
+        </span>
+      )}
+      {n && (
+        <Chip tone="warn" style={{ alignSelf: "flex-start" }}>
+          {money(n.short_paise, { exact: false })} advance tax by {shortDate(n.due)}
+        </Chip>
+      )}
+      {d.missing.slice(0, 2).map((m) => (
+        <span key={m.key} className="sub">
+          Missing: {m.title}
+        </span>
+      ))}
+    </section>
+  );
+}
 
 function NeedsYou({ d, docs, sync }: { d: Dashboard; docs?: DocStats; sync?: NeedItem[] }) {
   const items: { href: string; title: string; sub: string; tone: "acc" | "warn" }[] = [];

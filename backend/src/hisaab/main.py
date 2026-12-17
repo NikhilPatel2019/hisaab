@@ -35,6 +35,7 @@ from hisaab.statements.api import router as statements_router
 from hisaab.sync import orchestrator
 from hisaab.sync.api import brokers_public, brokers_router, sync_router
 from hisaab.sync.scheduler import Scheduler
+from hisaab.tax.api import router as tax_router
 
 log = logging.getLogger("hisaab")
 
@@ -214,6 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sync_router)
     app.include_router(brokers_router)
     app.include_router(brokers_public)
+    app.include_router(tax_router)
 
     if settings.static_dir and Path(settings.static_dir, "index.html").is_file():
         app.mount("/", SPAStaticFiles(directory=settings.static_dir, html=True), name="web")

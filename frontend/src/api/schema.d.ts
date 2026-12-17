@@ -616,6 +616,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/holdings/{holding_id}/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Holding Lots */
+        get: operations["holding_lots_api_holdings__holding_id__lots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports": {
         parameters: {
             query?: never;
@@ -666,6 +683,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/instruments/{instrument_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Instrument */
+        patch: operations["patch_instrument_api_instruments__instrument_id__patch"];
         trace?: never;
     };
     "/api/investments": {
@@ -1370,6 +1404,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tax/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Checks */
+        get: operations["tax_checks_api_tax_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Entries */
+        get: operations["list_entries_api_tax_entries_get"];
+        put?: never;
+        /** Create Entry */
+        post: operations["create_entry_api_tax_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Entry */
+        delete: operations["delete_entry_api_tax_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Entry */
+        patch: operations["patch_entry_api_tax_entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/tax/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Export */
+        get: operations["tax_export_api_tax_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/gains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Gains */
+        get: operations["tax_gains_api_tax_gains_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/gains/{sale_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Sale */
+        get: operations["tax_sale_api_tax_gains__sale_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/harvest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Harvest */
+        get: operations["tax_harvest_api_tax_harvest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tax Refresh
+         * @description Read new broker documents, rebuild the lots and gains, run the checks.
+         */
+        post: operations["tax_refresh_api_tax_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_tax_settings_get"];
+        /** Put Settings */
+        put: operations["put_settings_api_tax_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax Summary */
+        get: operations["tax_summary_api_tax_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions": {
         parameters: {
             query?: never;
@@ -1849,6 +2059,27 @@ export interface components {
             /** Row */
             row: number | null;
         };
+        /** ChecksOut */
+        ChecksOut: {
+            /** At */
+            at: string | null;
+            /** Crosscheck */
+            crosscheck: components["schemas"]["CrossOut"][] | null;
+            /** Issues */
+            issues: components["schemas"]["IssueOut"][];
+            /** Mismatches */
+            mismatches: components["schemas"]["MismatchOut"][];
+            /** No Trades */
+            no_trades: number;
+            /** Sip Flags */
+            sip_flags: components["schemas"]["SipFlagOut"][];
+            /** Sip Matched */
+            sip_matched: number;
+            /** Sip Total */
+            sip_total: number;
+            /** Sip Unchecked */
+            sip_unchecked: number;
+        };
         /** Choice */
         Choice: {
             /** Row */
@@ -1947,6 +2178,34 @@ export interface components {
             name?: string | null;
             /** Secret */
             secret?: string | null;
+        };
+        /** CrossOut */
+        CrossOut: {
+            /** Broker Buy Paise */
+            broker_buy_paise: number;
+            /** Broker Sell Paise */
+            broker_sell_paise: number;
+            /** Broker Units */
+            broker_units: string;
+            /** Isin */
+            isin: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Our Buy Paise */
+            our_buy_paise: number;
+            /** Our Sell Paise */
+            our_sell_paise: number;
+            /** Our Units */
+            our_units: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Sell Date
+             * Format: date
+             */
+            sell_date: string;
+            /** Symbol */
+            symbol: string;
         };
         /** Dashboard */
         Dashboard: {
@@ -2311,6 +2570,53 @@ export interface components {
             /** Total Due Paise */
             total_due_paise: number | null;
         };
+        /** EntryIn */
+        EntryIn: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "salary_gross" | "tds" | "advance_tax" | "self_assessment" | "deduction_80c" | "deduction_80d" | "deduction_other" | "other_income" | "loss_cf_st" | "loss_cf_lt";
+            /** Note */
+            note?: string | null;
+            /** Paid On */
+            paid_on?: string | null;
+            /** Tax Year */
+            tax_year: string;
+        };
+        /** EntryOut */
+        EntryOut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "salary_gross" | "tds" | "advance_tax" | "self_assessment" | "deduction_80c" | "deduction_80d" | "deduction_other" | "other_income" | "loss_cf_st" | "loss_cf_lt";
+            /** Note */
+            note?: string | null;
+            /** Paid On */
+            paid_on?: string | null;
+            /** Source */
+            source: string;
+            /** Tax Year */
+            tax_year: string;
+        };
+        /** EntryPatch */
+        EntryPatch: {
+            /** Amount Paise */
+            amount_paise?: number | null;
+            /** Kind */
+            kind?: ("salary_gross" | "tds" | "advance_tax" | "self_assessment" | "deduction_80c" | "deduction_80d" | "deduction_other" | "other_income" | "loss_cf_st" | "loss_cf_lt") | null;
+            /** Note */
+            note?: string | null;
+            /** Paid On */
+            paid_on?: string | null;
+        };
         /** FactsBody */
         FactsBody: {
             /**
@@ -2374,6 +2680,39 @@ export interface components {
              */
             unfiled: number;
         };
+        /** GainsOut */
+        GainsOut: {
+            /** Held */
+            held: components["schemas"]["HeldOut"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "realised" | "unrealised";
+            /** Sales */
+            sales: components["schemas"]["SaleOut"][];
+            /** Year */
+            year: string;
+        };
+        /** GainsTotals */
+        GainsTotals: {
+            /** Carry Lt Paise */
+            carry_lt_paise: number;
+            /** Carry St Paise */
+            carry_st_paise: number;
+            /** Exemption Left Paise */
+            exemption_left_paise: number;
+            /** Exemption Used Paise */
+            exemption_used_paise: number;
+            /** Long Paise */
+            long_paise: number;
+            /** Losses Paise */
+            losses_paise: number;
+            /** Set Off */
+            set_off: components["schemas"]["Line"][];
+            /** Short Paise */
+            short_paise: number;
+        };
         /** GroupRow */
         GroupRow: {
             /** Account */
@@ -2408,6 +2747,82 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HarvestOut */
+        HarvestOut: {
+            /** Exemption Paise */
+            exemption_paise: number;
+            /** In Year */
+            in_year: boolean;
+            /** Left Paise */
+            left_paise: number;
+            /** Losses */
+            losses: components["schemas"]["LossOut"][];
+            /** Picks */
+            picks: components["schemas"]["PickOut"][];
+            /** Picks Gain Paise */
+            picks_gain_paise: number;
+            /** Soon */
+            soon: components["schemas"]["SoonOut"][];
+            /** Used Paise */
+            used_paise: number;
+            /** Year */
+            year: string;
+        };
+        /** HeldOut */
+        HeldOut: {
+            /** Account */
+            account: string;
+            /** Account Id */
+            account_id: number;
+            /** Approximate */
+            approximate: boolean;
+            /** Class Label */
+            class_label: string;
+            /** Cost Paise */
+            cost_paise: number | null;
+            /** Gain Paise */
+            gain_paise: number | null;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Long Gain Paise */
+            long_gain_paise: number;
+            /** Lots */
+            lots: components["schemas"]["LotOut"][];
+            /** Name */
+            name: string;
+            /** Next Long Term On */
+            next_long_term_on: string | null;
+            /** Short Gain Paise */
+            short_gain_paise: number;
+            /** Tax Class */
+            tax_class: string;
+            /** Units */
+            units: string;
+            /** Value Paise */
+            value_paise: number;
+        };
+        /** HoldingLots */
+        HoldingLots: {
+            /** Approximate */
+            approximate: boolean;
+            /** Class Label */
+            class_label: string;
+            /** Holding Id */
+            holding_id: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Lots */
+            lots: components["schemas"]["LotOut"][];
+            /** Name */
+            name: string;
+            /** Tax Class */
+            tax_class: string;
+            /**
+             * Tax Class Source
+             * @enum {string}
+             */
+            tax_class_source: "auto" | "you";
+        };
         /** HoldingOut */
         HoldingOut: {
             /** Account Id */
@@ -2425,6 +2840,8 @@ export interface components {
             folio: string | null;
             /** Gain Paise */
             gain_paise: number | null;
+            /** Holding Id */
+            holding_id?: number | null;
             /** Instrument Id */
             instrument_id: number;
             /** Isin */
@@ -2551,6 +2968,52 @@ export interface components {
             /** Uncategorised */
             uncategorised: number;
         };
+        /** InstalmentOut */
+        InstalmentOut: {
+            /** Cumulative Pct */
+            cumulative_pct: number;
+            /**
+             * Due
+             * Format: date
+             */
+            due: string;
+            /** Due Paise */
+            due_paise: number;
+            /** Paid Paise */
+            paid_paise: number;
+            /** Short Paise */
+            short_paise: number;
+        };
+        /** InstrumentOut */
+        InstrumentOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Tax Class */
+            tax_class: string;
+            /**
+             * Tax Class Source
+             * @enum {string}
+             */
+            tax_class_source: "auto" | "you";
+        };
+        /** InstrumentPatch */
+        InstrumentPatch: {
+            /** Tax Class */
+            tax_class: ("equity" | "equity_fund" | "debt_fund" | "listed_other" | "unlisted_other") | null;
+        };
+        /** IssueOut */
+        IssueOut: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** On */
+            on: string | null;
+            /** Text */
+            text: string;
+        };
         /** JoinIn */
         JoinIn: {
             /**
@@ -2621,10 +3084,76 @@ export interface components {
              */
             posted_on: string;
         };
+        /** Line */
+        Line: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Label */
+            label: string;
+        };
         /** LoginBody */
         LoginBody: {
             /** Password */
             password: string;
+        };
+        /** LossOut */
+        LossOut: {
+            /** Account */
+            account: string;
+            /** Buy Date */
+            buy_date: string | null;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Loss Paise */
+            loss_paise: number;
+            /** Name */
+            name: string;
+            /** Term */
+            term: ("short" | "long") | null;
+            /** Units */
+            units: string;
+        };
+        /** LotOut */
+        LotOut: {
+            /**
+             * Approximate
+             * @default false
+             */
+            approximate: boolean;
+            /** Buy Date */
+            buy_date: string | null;
+            /** Buy Txn Id */
+            buy_txn_id: number | null;
+            /** Charges Paise */
+            charges_paise?: number | null;
+            /** Cost Paise */
+            cost_paise: number | null;
+            /** Gain Paise */
+            gain_paise: number | null;
+            /** Holding Days */
+            holding_days?: number | null;
+            /** Long Term On */
+            long_term_on?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Rate */
+            rate?: string | null;
+            /** Sale Paise */
+            sale_paise?: number | null;
+            /** Section */
+            section?: string | null;
+            /** Sell Date */
+            sell_date?: string | null;
+            /** Stt Paise */
+            stt_paise?: number | null;
+            /** Tax Class */
+            tax_class: string;
+            /** Term */
+            term: ("short" | "long") | null;
+            /** Units */
+            units: string;
+            /** Value Paise */
+            value_paise?: number | null;
         };
         /**
          * Mapping
@@ -2678,6 +3207,37 @@ export interface components {
             /** Into Id */
             into_id: number;
         };
+        /** MismatchOut */
+        MismatchOut: {
+            /** Account */
+            account: string;
+            /** Account Id */
+            account_id: number;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Held */
+            held: string;
+            /** Hint */
+            hint: string;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Name */
+            name: string;
+            /** Traded */
+            traded: string;
+        };
+        /** MissingOut */
+        MissingOut: {
+            /** How */
+            how: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+        };
         /** MixOut */
         MixOut: {
             /**
@@ -2711,7 +3271,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "login" | "secret" | "link" | "subscription" | "failed_run" | "statement_mismatch" | "statement_needs_account" | "statement_ambiguous" | "statement_scan" | "statement_differs";
+            kind: "login" | "secret" | "link" | "subscription" | "failed_run" | "statement_mismatch" | "statement_needs_account" | "statement_ambiguous" | "statement_scan" | "statement_differs" | "tax_units" | "tax_sip";
             /** Title */
             title: string;
         };
@@ -2770,6 +3330,21 @@ export interface components {
              */
             posted_on: string;
         };
+        /** PaymentOut */
+        PaymentOut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Entry Id */
+            entry_id?: number | null;
+            /** Kind */
+            kind: string;
+            /** On */
+            on: string | null;
+            /** Source */
+            source: string;
+            /** Transaction Id */
+            transaction_id?: number | null;
+        };
         /** Payments */
         Payments: {
             /**
@@ -2780,6 +3355,23 @@ export interface components {
             /** Payments */
             payments: components["schemas"]["Payment"][];
             series: components["schemas"]["SeriesOut"];
+        };
+        /** PickOut */
+        PickOut: {
+            /** Account */
+            account: string;
+            /** Account Id */
+            account_id: number;
+            /** Gain Paise */
+            gain_paise: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Lots */
+            lots: number;
+            /** Name */
+            name: string;
+            /** Units */
+            units: string;
         };
         /** Point */
         Point: {
@@ -2931,6 +3523,38 @@ export interface components {
             /** Series */
             series: components["schemas"]["SeriesOut"][];
         };
+        /** RegimeOut */
+        RegimeOut: {
+            /** Cess Paise */
+            cess_paise: number;
+            /** Deductions Paise */
+            deductions_paise: number;
+            /** Lines */
+            lines: components["schemas"]["Line"][];
+            /** Notes */
+            notes: string[];
+            /** Rebate Paise */
+            rebate_paise: number;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "new" | "old";
+            /** Slab Income Paise */
+            slab_income_paise: number;
+            /** Slab Tax Paise */
+            slab_tax_paise: number;
+            /** Special Income Paise */
+            special_income_paise: number;
+            /** Special Tax Paise */
+            special_tax_paise: number;
+            /** Surcharge Paise */
+            surcharge_paise: number;
+            /** Taxable Income Paise */
+            taxable_income_paise: number;
+            /** Total Paise */
+            total_paise: number;
+        };
         /** ReorderIn */
         ReorderIn: {
             /**
@@ -3055,6 +3679,51 @@ export interface components {
             running: boolean;
             /** Started At */
             started_at: string | null;
+        };
+        /** SaleOut */
+        SaleOut: {
+            /** Account */
+            account: string;
+            /** Account Id */
+            account_id: number;
+            /** Charges Paise */
+            charges_paise: number;
+            /** Class Label */
+            class_label: string;
+            /** Cost Paise */
+            cost_paise: number;
+            /** Gain Paise */
+            gain_paise: number;
+            /** Id */
+            id: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Isin */
+            isin: string;
+            /**
+             * Lots
+             * @default []
+             */
+            lots: components["schemas"]["LotOut"][];
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string[];
+            /** Sale Paise */
+            sale_paise: number;
+            /**
+             * Sell Date
+             * Format: date
+             */
+            sell_date: string;
+            /** Stt Paise */
+            stt_paise: number;
+            /** Tax Class */
+            tax_class: string;
+            /** Terms */
+            terms: ("short" | "long")[];
+            /** Units */
+            units: string;
         };
         /** SavedPassword */
         SavedPassword: {
@@ -3205,6 +3874,36 @@ export interface components {
             /** Setup Required */
             setup_required: boolean;
         };
+        /** SettingsIn */
+        SettingsIn: {
+            /**
+             * Age Band
+             * @enum {string}
+             */
+            age_band: "below60" | "60to80" | "80plus";
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "auto" | "new" | "old";
+            /** Resident */
+            resident: boolean;
+        };
+        /** SettingsOut */
+        SettingsOut: {
+            /**
+             * Age Band
+             * @enum {string}
+             */
+            age_band: "below60" | "60to80" | "80plus";
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "auto" | "new" | "old";
+            /** Resident */
+            resident: boolean;
+        };
         /** Sighting */
         Sighting: {
             /** Outcome */
@@ -3216,6 +3915,20 @@ export interface components {
             seen_at: string;
             /** Source */
             source: string;
+        };
+        /** SipFlagOut */
+        SipFlagOut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Text */
+            text: string;
+            /** Transaction Id */
+            transaction_id: number;
         };
         /** SnapshotIn */
         SnapshotIn: {
@@ -3249,6 +3962,30 @@ export interface components {
             note: string | null;
             /** Source */
             source: string;
+        };
+        /** SoonOut */
+        SoonOut: {
+            /** Account */
+            account: string;
+            /** Buy Date */
+            buy_date: string | null;
+            /** Days */
+            days: number;
+            /** Gain Paise */
+            gain_paise: number;
+            /** Instrument Id */
+            instrument_id: number;
+            /**
+             * Long Term On
+             * Format: date
+             */
+            long_term_on: string;
+            /** Name */
+            name: string;
+            /** Saves Paise */
+            saves_paise: number;
+            /** Units */
+            units: string;
         };
         /** SortGroupIn */
         SortGroupIn: {
@@ -3569,6 +4306,60 @@ export interface components {
             step: string;
             /** Text */
             text: string;
+        };
+        /** SummaryOut */
+        SummaryOut: {
+            /** Advance Applies */
+            advance_applies: boolean;
+            /** Age Band */
+            age_band: string;
+            /**
+             * Chosen
+             * @enum {string}
+             */
+            chosen: "new" | "old";
+            gains: components["schemas"]["GainsTotals"];
+            /** Income */
+            income: {
+                [key: string]: number;
+            };
+            /** Instalments */
+            instalments: components["schemas"]["InstalmentOut"][];
+            /** Missing */
+            missing: components["schemas"]["MissingOut"][];
+            next_instalment: components["schemas"]["InstalmentOut"] | null;
+            /** Notes */
+            notes: string[];
+            /** Paid Paise */
+            paid_paise: number;
+            /** Payments */
+            payments: components["schemas"]["PaymentOut"][];
+            /**
+             * Regime Pref
+             * @enum {string}
+             */
+            regime_pref: "auto" | "new" | "old";
+            /** Regimes */
+            regimes: components["schemas"]["RegimeOut"][];
+            /** Rules Assumed */
+            rules_assumed: boolean;
+            /** Rules Version */
+            rules_version: string;
+            /**
+             * Salary Source
+             * @enum {string}
+             */
+            salary_source: "form16" | "ledger" | "none";
+            /** Saving Paise */
+            saving_paise: number;
+            /** Tds Paise */
+            tds_paise: number;
+            /** To Pay Paise */
+            to_pay_paise: number;
+            /** Year */
+            year: string;
+            /** Years */
+            years: string[];
         };
         /** SyncRunOut */
         SyncRunOut: {
@@ -5284,6 +6075,37 @@ export interface operations {
             };
         };
     };
+    holding_lots_api_holdings__holding_id__lots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingLots"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_imports_api_imports_get: {
         parameters: {
             query?: {
@@ -5399,6 +6221,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UndoResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_instrument_api_instruments__instrument_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstrumentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentOut"];
                 };
             };
             /** @description Validation Error */
@@ -6675,6 +7532,403 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_checks_api_tax_checks_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecksOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_entries_api_tax_entries_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_entry_api_tax_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_entry_api_tax_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_entry_api_tax_entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_export_api_tax_export_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_gains_api_tax_gains_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+                kind?: "realised" | "unrealised";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GainsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_sale_api_tax_gains__sale_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sale_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_harvest_api_tax_harvest_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_refresh_api_tax_refresh_post: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_tax_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+        };
+    };
+    put_settings_api_tax_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_summary_api_tax_summary_get: {
+        parameters: {
+            query?: {
+                year?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryOut"];
                 };
             };
             /** @description Validation Error */

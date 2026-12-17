@@ -593,7 +593,7 @@ def test_backup_keeps_your_rules_and_why(logged_in: TestClient) -> None:
     app: Any = c.app
     with app.state.sessionmaker() as s:
         data = export_all(s)
-        assert data["version"] == 3 and len(data["rules"]) == 1
+        assert data["version"] == 4 and len(data["rules"]) == 1
         restore_all(s, data, replace=True)
         txns = list(s.scalars(select(Transaction).order_by(Transaction.id)))
         a, b, chai = txns
