@@ -95,10 +95,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     with op.batch_alter_table("transactions") as batch:
-        batch.drop_index("ix_transactions_recurring_id")
+        # The foreign key first: MySQL won't drop an index a foreign key still uses.
         batch.drop_constraint(
             op.f("fk_transactions_recurring_id_recurring_series"), type_="foreignkey"
         )
+        batch.drop_index("ix_transactions_recurring_id")
         batch.drop_column("recurring_id")
     op.drop_index("ix_recurring_keys_payee_key", table_name="recurring_keys")
     op.drop_table("recurring_keys")
