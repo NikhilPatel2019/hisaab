@@ -10,6 +10,7 @@ import { Postbox } from "./pages/Postbox";
 import { Recurring } from "./pages/Recurring";
 import { Settings } from "./pages/Settings";
 import { Spending } from "./pages/Spending";
+import { Tax } from "./pages/Tax";
 import { Transactions } from "./pages/Transactions";
 import { Sort } from "./pages/Sort";
 import { Link, match, useLocation } from "./router";
@@ -168,6 +169,7 @@ const NAV: [string, string][] = [
   ["Spending", "/spending"],
   ["Recurring", "/recurring"],
   ["Invest", "/invest"],
+  ["Tax", "/tax"],
   ["Transactions", "/transactions"],
   ["Postbox", "/postbox"],
   ["Import", "/import"],
@@ -187,6 +189,7 @@ function Shell({ toggle, onLogout }: { toggle: React.ReactNode; onLogout: () => 
   else if (path === "/import") page = <Import />;
   else if (path === "/postbox") page = <Postbox />;
   else if (path === "/invest") page = <Invest />;
+  else if (path === "/tax") page = <Tax />;
   else if (path === "/settings") page = <Settings onLogout={onLogout} />;
   else
     page = (

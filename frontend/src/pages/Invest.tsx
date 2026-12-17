@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { client, type HoldingRow, ok, type Portfolio } from "../api/client";
 import { Chip, Empty, ErrorBox, Loading, PageHead } from "../components/ui";
@@ -246,6 +246,7 @@ type Sort = "value" | "gain";
 
 export function HoldingsTable({ holdings, total, today, title = "Holdings" }: { holdings: HoldingRow[]; total: number; today: string; title?: string }) {
   const [sort, setSort] = useState<Sort>("value");
+  const [open, setOpen] = useState<number | null>(null);
   const pct = (h: HoldingRow) => (h.gain_paise !== null && h.gain_paise !== undefined && h.cost_paise ? h.gain_paise / h.cost_paise : -Infinity);
   const rows = [...holdings].sort((a, b) => (sort === "value" ? b.value_paise - a.value_paise : pct(b) - pct(a)));
   const max = Math.max(...holdings.map((h) => h.value_paise), 1);
@@ -286,7 +287,8 @@ export function HoldingsTable({ holdings, total, today, title = "Holdings" }: { 
           {rows.map((h) => {
             const g = gainParts(h.gain_paise, h.cost_paise);
             return (
-              <tr key={`${h.account_id}-${h.instrument_id}-${h.folio ?? ""}`}>
+              <Fragment key={`${h.account_id}-${h.instrument_id}-${h.folio ?? ""}`}>
+              <tr>
                 <td style={{ maxWidth: 360 }}>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <span className="swatch" style={{ background: CLASS_COLORS[h.asset_class] }} aria-hidden="true" />
@@ -294,6 +296,20 @@ export function HoldingsTable({ holdings, total, today, title = "Holdings" }: { 
                       <div style={{ fontWeight: 500 }}>{h.name}</div>
                       <div className="sub" style={{ fontSize: 12 }}>
                         {holdingSource(h)}
+                        {h.holding_id != null && (
+                          <>
+                            {" · "}
+                            <button
+                              type="button"
+                              className="sub"
+                              aria-expanded={open === h.holding_id}
+                              onClick={() => setOpen(open === h.holding_id ? null : (h.holding_id ?? null))}
+                              style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textDecoration: "underline", fontSize: 12 }}
+                            >
+                              {open === h.holding_id ? "Hide lots" : "Lots"}
+                            </button>
+                          </>
+                        )}
                       </div>
                     </span>
                   </div>
@@ -341,10 +357,100 @@ export function HoldingsTable({ holdings, total, today, title = "Holdings" }: { 
                   </div>
                 </td>
               </tr>
+              {open === h.holding_id && h.holding_id != null && (
+                <tr>
+                  <td colSpan={7}>
+                    <Lots holdingId={h.holding_id} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>
       </table>
     </section>
+  );
+}
+
+const TAX_CLASSES: [string, string][] = [
+  ["equity", "Listed shares and equity ETFs"],
+  ["equity_fund", "Equity mutual fund"],
+  ["debt_fund", "Debt fund (bought from April 2023)"],
+  ["listed_other", "Gold ETF or other listed"],
+  ["unlisted_other", "Fund of funds or other"],
+];
+
+/** A holding's lots: each purchase still held, its cost, gain, and when it turns long term. */
+function Lots({ holdingId }: { holdingId: number }) {
+  const l = useAsync(() => ok(client.GET("/api/holdings/{holding_id}/lots", { params: { path: { holding_id: holdingId } } })), [holdingId]);
+  const [err, setErr] = useState<string | null>(null);
+  if (l.error) return <ErrorBox message={l.error} onRetry={l.reload} />;
+  if (!l.data) return <Loading />;
+  const d = l.data;
+
+  async function setClass(value: string) {
+    setErr(null);
+    try {
+      await ok(
+        client.PATCH("/api/instruments/{instrument_id}", {
+          params: { path: { instrument_id: d.instrument_id } },
+          body: { tax_class: value === "auto" ? null : (value as "equity") },
+        }),
+      );
+      l.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 0" }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <span className="sub">Taxed as</span>
+        <select className="field sm" aria-label="Tax class" value={d.tax_class_source === "you" ? d.tax_class : "auto"} onChange={(e) => setClass(e.target.value)}>
+          <option value="auto">Automatic: {d.class_label}</option>
+          {TAX_CLASSES.map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {d.approximate && <Chip tone="warn">approximate: no trades yet, cost is the average price</Chip>}
+      </div>
+      {err && <ErrorBox message={err} />}
+      {d.lots.length === 0 ? (
+        <span className="sub">No lots: no purchases on record for this holding.</span>
+      ) : (
+        <table className="tbl" aria-label="Lots" style={{ background: "var(--well)", borderRadius: 12 }}>
+          <thead>
+            <tr>
+              <th>Bought</th>
+              <th className="num">Units</th>
+              <th className="num">Cost</th>
+              <th className="num">Worth now</th>
+              <th className="num">Gain</th>
+              <th>Term</th>
+              <th className="hide-sm">Long term on</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.lots.map((x, i) => (
+              <tr key={i}>
+                <td>{x.buy_date ? shortDate(x.buy_date) : "—"}</td>
+                <td className="num">{unitsLabel(x.units)}</td>
+                <td className="num">{x.cost_paise == null ? "—" : money(x.cost_paise, { exact: false })}</td>
+                <td className="num">{money(x.value_paise ?? 0, { exact: false })}</td>
+                <td className="num" style={{ color: (x.gain_paise ?? 0) >= 0 ? "var(--up)" : "var(--down-ink)" }}>
+                  {x.gain_paise == null ? "—" : money(x.gain_paise, { exact: false })}
+                </td>
+                <td>{x.term ? (x.term === "long" ? "Long" : "Short") : "—"}</td>
+                <td className="hide-sm">{x.long_term_on ? shortDate(x.long_term_on) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

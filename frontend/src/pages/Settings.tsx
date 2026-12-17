@@ -7,6 +7,7 @@ import { useAsync } from "../hooks";
 import { Connections, StatementPasswords } from "./SettingsPostbox";
 import { CategoriesCard, RulesCard } from "./SettingsRules";
 import { Brokers, kiteReturnMessage, SyncCard } from "./SettingsSync";
+import { TaxSettingsCard } from "./SettingsTax";
 
 export function Settings({ onLogout }: { onLogout: () => void }) {
   const me = useAsync(() => api.me(), []);
@@ -60,6 +61,7 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
         <StatementPasswords />
         <RulesCard />
         <CategoriesCard />
+        <TaxSettingsCard />
 
         <section className="card s6 stack" aria-labelledby="backup">
           <h2 id="backup" className="d h2">
