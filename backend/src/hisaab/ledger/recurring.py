@@ -580,7 +580,12 @@ def _dismissed_like(dismissed: Sequence[RecurringSeries], f: Found) -> bool:
 
 
 def _clear_suggestions(session: Session) -> None:
-    old = select(RecurringSeries.id).where(RecurringSeries.status == "suggested")
+    # A list, not a subquery: MySQL won't update a table filtered by a select on itself.
+    old = list(
+        session.scalars(select(RecurringSeries.id).where(RecurringSeries.status == "suggested"))
+    )
+    if not old:
+        return
     session.execute(
         update(Transaction)
         .where(Transaction.recurring_id.in_(old))
