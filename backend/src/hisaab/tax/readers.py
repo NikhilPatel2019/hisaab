@@ -219,11 +219,14 @@ def read_tradebook(data: bytes) -> TradeFile:
 
 # --- contract note ------------------------------------------------------------------------------
 
+# Zerodha's annexure row: order no, time, trade no, time, SYMBOL-EQ/ISIN, B or S, exchange,
+# quantity, brokerage per unit, net rate per unit (after brokerage), then the net total.
 _TRADE_LINE = re.compile(
     r"^(?P<order>\d{6,20})\s+(?P<otime>\d{1,2}:\d{2}(?::\d{2})?)\s+"
     r"(?P<trade>\d{3,20})\s+(?P<ttime>\d{1,2}:\d{2}(?::\d{2})?)\s+"
-    r"(?P<desc>.+?)\s+(?P<side>B|S|BUY|SELL)\s+(?P<qty>-?[\d,]+(?:\.\d+)?)\s+"
-    r"(?P<rate>[\d,]+\.\d+)\b",
+    r"(?P<desc>.+?)\s+(?P<side>B|S|BUY|SELL)\s+(?:(?P<ex>NSE|BSE)\s+)?"
+    r"(?P<qty>-?[\d,]+(?:\.\d+)?)\s+(?P<brok>-?[\d,]+\.\d+)\s+"
+    r"(?P<rate>[\d,]+(?:\.\d+)?)(?:\s|$)",
     re.IGNORECASE,
 )
 _TRADE_DATE = re.compile(
@@ -275,11 +278,12 @@ def read_contract_note_lines(lines: list[str]) -> TradeFile:
             nxt = lines[i + 1] if i + 1 < len(lines) else ""
             isin_m = ISIN.search(desc) or ISIN.search(nxt)
             symbol = re.split(r"[\s/-]", ISIN.sub("", desc).strip(), maxsplit=1)[0].upper()
-            ex = exchange
-            ex_m = re.search(r"\b(NSE|BSE)\b", desc, re.I)
-            if ex_m:
-                ex = ex_m.group(1).upper()
+            ex = m.group("ex").upper() if m.group("ex") else exchange
             side = m.group("side").upper()[0]
+            # The net rate includes brokerage; the brokerage is counted in the charges below.
+            brok = abs(dec(m.group("brok")) or Decimal(0))
+            net = dec(m.group("rate")) or Decimal(0)
+            price = net - brok if side == "B" else net + brok
             out.trades.append(
                 Trade(
                     isin=isin_m.group(0) if isin_m else None,
@@ -287,7 +291,7 @@ def read_contract_note_lines(lines: list[str]) -> TradeFile:
                     on=on,
                     side="BUY" if side == "B" else "SELL",
                     quantity=abs(dec(m.group("qty")) or Decimal(0)),
-                    price=dec(m.group("rate")) or Decimal(0),
+                    price=price,
                     trade_id=m.group("trade"),
                     exchange=ex,
                 )
@@ -416,7 +420,8 @@ def looks_like(text: str) -> str | None:
     t = text.lower()
     if re.search(r"trade[\s_]*date", t) and re.search(r"trade[\s_]*type", t):
         return "tradebook"
-    if re.search(r"contract\s+note", t):
+    # A contract note has a trade date; other broker mail only mentions contract notes.
+    if re.search(r"contract\s+note", t) and re.search(r"trade\s*date", t):
         return "contract_note"
     if re.search(r"tax\s*p\s*&?\s*l|tradewise\s+exits", t) or (
         "exit date" in t and "entry date" in t

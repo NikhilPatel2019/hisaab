@@ -429,6 +429,15 @@ def missing(
                 "(your employer gives it by 15 June).",
             }
         )
+    elif salary_src == "none":
+        out.append(
+            {
+                "key": "form16",
+                "title": "No salary found for this year",
+                "how": "If you're paid a salary, type the gross salary and TDS from Form 16 "
+                "in Settings → Tax, or tag the salary credits in your ledger as Salary.",
+            }
+        )
     if led.get("salary") and not sums.get("tds"):
         out.append(
             {

@@ -309,21 +309,24 @@ TRADEBOOK = (
 
 
 def contract_note(trade_no: str) -> bytes:
+    # The real note prints (₹) after each label; the test PDF font has no rupee sign.
     return make_pdf(
         [
             "CONTRACT NOTE CUM TAX INVOICE",
             "Sample Broking Ltd",
             "Trade Date: 15/09/2026",
-            "NSE",
-            f"1100000000000003 10:00:00 {trade_no} 10:00:00 SAMPLECO-EQ/INE000A01011 S 15 150.0000"
-            " 0.0000 150.0000 2250.00",
-            "Taxable value of Supply (Brokerage) 0.00 0.00",
-            "Exchange transaction charges -0.07 -0.07",
-            "Clearing charges 0.00 0.00",
-            "IGST -0.02 -0.02",
-            "Securities transaction tax -2.25 -2.25",
-            "SEBI turnover fees 0.00 0.00",
-            "Stamp duty 0.00 0.00",
+            "Equity",
+            "Annexure A",
+            f"1100000000000003 10:00:00 {trade_no} 10:00:00 SAMPLECO-EQ/INE000A01011 S NSE 15"
+            " 0.0000 150.00 2250.00",
+            "Pay in/Pay out obligation (Rs) 2250.00 0.00 2250.00",
+            "Taxable value of Supply (Brokerage) (Rs)1 0.00 0.00",
+            "Exchange transaction charges (Rs)1 (0.07) (0.07)",
+            "Clearing charges (Rs)",
+            "IGST (@18% of Brok, SEBI, Trans & Clearing Charges) (Rs)1 (0.02) (0.02)",
+            "Securities transaction tax (Rs) (2.25) (2.25)",
+            "SEBI turnover fees (Rs) (0.00) (0.00)",
+            "Stamp duty (Rs) (0.00) (0.00)",
         ]
     )
 
@@ -388,15 +391,33 @@ def test_contract_note_reader_shares_charges_by_value() -> None:
     tf = readers.read_contract_note_lines(
         [
             "Trade Date : 02-10-2026",
-            "1100000000000010 09:30:00 7001 09:30:00 ALPHA-EQ/INE000B01012 B 10 100.0000 0 100 1000.00",
-            "1100000000000011 09:31:00 7002 09:31:00 BETA-EQ/INE000C01013 B 30 100.0000 0 100 3000.00",
-            "Exchange transaction charges -4.00",
-            "Securities transaction tax -4.00",
+            "1100000000000010 09:30:00 7001 09:30:00 ALPHA-EQ/INE000B01012 B NSE 10 0.0000 100"
+            " (1000.00)",
+            "1100000000000011 09:31:00 7002 09:31:00 BETA-A/INE000C01013 B BSE 30 0.0100 100.01"
+            " (3000.30)",
+            "Taxable value of Supply (Brokerage) (₹)1 (0.30) (0.30)",
+            "Exchange transaction charges (₹)1 (3.70) (3.70)",
+            "Securities transaction tax (₹) (4.00) (4.00)",
         ]
     )
     assert [t.trade_id for t in tf.trades] == ["7001", "7002"]
+    assert [(t.symbol, t.exchange, t.price) for t in tf.trades] == [
+        ("ALPHA", "NSE", Decimal("100")),
+        ("BETA", "BSE", Decimal("100.00")),
+    ]
     assert [t.charges for t in tf.trades] == [Decimal("1.00"), Decimal("3.00")]
     assert sum(t.stt for t in tf.trades) == Decimal("4.00")
+
+
+def test_broker_mail_that_only_mentions_contract_notes_is_not_one() -> None:
+    text = (
+        "Dear Investor, below are your end of day fund and securities balances. "
+        "Don't ignore any SMSs or e-mails with regards to contract notes sent by the broker."
+    )
+    assert readers.looks_like(text) is None
+    assert readers.looks_like("CONTRACT NOTE CUM TAX INVOICE Trade Date: 02/10/2026") == (
+        "contract_note"
+    )
 
 
 def test_tax_pnl_cross_check(logged_in: TestClient, db: Session) -> None:
