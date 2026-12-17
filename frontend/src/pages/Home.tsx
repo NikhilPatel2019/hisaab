@@ -329,7 +329,7 @@ function UpcomingCard({ u }: { u: Upcoming }) {
         const st = state[it.state];
         const href = it.source === "card" ? `/accounts/${it.account_id}` : `/recurring?series=${it.series_id}`;
         return (
-          <Link key={`${it.source}-${it.series_id ?? it.account_id}-${it.due_on}`} href={href} className="row-link" style={{ gridTemplateColumns: "56px minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)", alignItems: "center" }}>
+          <Link key={`${it.source}-${it.series_id ?? it.account_id}-${it.due_on}`} href={href} className="row-link" style={{ gridTemplateColumns: "84px minmax(0,1fr) auto", padding: "10px 4px", borderBottom: "1px solid var(--sep)", alignItems: "center" }}>
             <span className="n sub" style={{ whiteSpace: "nowrap" }}>
               {shortDate(it.due_on)}
             </span>

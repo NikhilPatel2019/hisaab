@@ -312,7 +312,7 @@ function whyText(s: Series): string {
     case "missed":
       return s.status === "ended" ? "Stopped: two payments didn’t come. Has it ended?" : `Missed: expected ${s.next_due_on ? shortDate(s.next_due_on) : "by now"}.`;
     case "price_changed":
-      return `The amount changed: last ${s.last_amount_paise ? money(s.last_amount_paise) : "payment"} against ${amountText(s)}.`;
+      return s.last_amount_paise ? `The amount changed: the last one was ${money(s.last_amount_paise)}.` : "The amount changed.";
     case "continues":
       return `Maybe continues ${s.continues_from ?? "an earlier one"} under a new payee.`;
     case "resumed":

@@ -463,7 +463,8 @@ def find_in_group(key: str, direction: str, pays: Sequence[Pay]) -> list[Found]:
     found = _quiet(found, pays)
     for f in found:
         f.pays.sort(key=lambda p: p.on)
-        if not f.varies and len(f.pays) >= 2:
+        # A new price matters for what goes out; interest or pay that moves a little doesn't.
+        if not f.varies and f.direction == "out" and len(f.pays) >= 2:
             f.price_changed = _price_moved(f.amounts[-2], f.amounts[-1])
     return found
 
@@ -917,6 +918,7 @@ def match_series(session: Session, s: RecurringSeries, today: date, res: MatchRe
         res.matched += 1
         if (
             not s.varies
+            and s.direction == "out"
             and s.last_amount_paise
             and _price_moved(s.last_amount_paise, amount)
             and s.flag in (None, "missed")
