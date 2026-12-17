@@ -2319,7 +2319,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
+            kind: "bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
             /** Match Filename */
             match_filename?: string | null;
             /** Match Sender */
@@ -2341,7 +2341,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
+            kind: "bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
             /** Match Filename */
             match_filename?: string | null;
             /** Match Sender */
@@ -2368,7 +2368,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
+            kind: "bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
             /** Match Filename */
             match_filename?: string | null;
             /** Match Sender */
@@ -2430,7 +2430,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
+            kind: "bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
             /** Note */
             note: string | null;
             /** Opened With */
@@ -2488,7 +2488,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
+            kind: "bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown";
             /** Note */
             note: string | null;
             /** Opened With */
@@ -2531,7 +2531,7 @@ export interface components {
             /** Institution */
             institution?: string | null;
             /** Kind */
-            kind?: ("bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown") | null;
+            kind?: ("bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown") | null;
             /** Note */
             note?: string | null;
             /** Period End */
@@ -5765,7 +5765,7 @@ export interface operations {
             query?: {
                 status?: ("needs_you" | "needs_password" | "needs_review" | "filed" | "ignored") | null;
                 group?: ("banks" | "cards" | "investments" | "tax") | null;
-                kind?: ("bank_statement" | "card_statement" | "cas" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown") | null;
+                kind?: ("bank_statement" | "card_statement" | "cas" | "fund_statement" | "broker" | "tax" | "payslip" | "insurance" | "other" | "unknown") | null;
                 account_id?: number | null;
                 q?: string | null;
                 limit?: number;

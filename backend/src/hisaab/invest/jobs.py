@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from hisaab.docs.vault import Vault
 from hisaab.invest import history, prices
-from hisaab.invest.importer import ImportSummary, import_pending
+from hisaab.invest.importer import ImportSummary, import_pending, refile_fund_mail
 from hisaab.invest.valuation import revalue
 from hisaab.models import AppMeta
 from hisaab.secretstore import SecretBox
@@ -50,6 +50,7 @@ def import_cas(
     retry_failed: bool = False,
 ) -> ImportSummary:
     with factory() as s:
+        refile_fund_mail(s, vault, box)
         summary = import_pending(s, vault, box, retry_failed=retry_failed)
         if summary.imported:
             revalue(s, today)

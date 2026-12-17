@@ -203,8 +203,13 @@ def get_portfolio(request: Request, db: Db, account_id: int | None = None) -> Po
     q = (
         select(CasImport, Document.filename)
         .join(Document, Document.id == CasImport.document_id)
-        # A document refiled as something else since isn't a CAS problem any more.
-        .where(CasImport.status != "ok", Document.kind == "cas")
+        # A document refiled as something else since isn't a problem any more. A fund
+        # statement's old failure as a CAS (before it could be read) isn't one either.
+        .where(
+            CasImport.status != "ok",
+            (Document.kind == "cas")
+            | ((Document.kind == "fund_statement") & (CasImport.file_type == "FUND_MAIL")),
+        )
         .order_by(CasImport.period_end.desc(), CasImport.id.desc())
         .limit(20)
     )

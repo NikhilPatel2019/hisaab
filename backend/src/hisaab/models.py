@@ -357,6 +357,7 @@ DOC_KINDS = (
     "bank_statement",
     "card_statement",
     "cas",
+    "fund_statement",
     "broker",
     "tax",
     "payslip",
