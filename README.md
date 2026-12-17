@@ -53,6 +53,10 @@ You clone it, run it on your laptop or your own server, and point it at a databa
   ones are flagged, never passed off as today's.
 - A detailed CAMS/KFintech CAS brings your fund transactions too, for **XIRR** per fund and overall,
   and month-end history for the net-worth chart.
+- The fund houses' own statements for a folio, mailed by CAMS and KFintech after every purchase or SIP,
+  are read too: each purchase lands in the folio's account (once, however many mails show it), so funds
+  get lots and your SIP debits are matched without waiting for a detailed CAS. A detailed CAS read later
+  takes their place.
 - If casparser's numbers don't add up for a holding, the warning is shown, not swallowed.
 - Account and folio numbers are never stored: accounts are linked by a one-way hash, and only the last
   digits are shown.

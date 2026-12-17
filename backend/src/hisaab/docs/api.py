@@ -57,6 +57,7 @@ DocKind = Literal[
     "bank_statement",
     "card_statement",
     "cas",
+    "fund_statement",
     "broker",
     "tax",
     "payslip",
@@ -70,7 +71,7 @@ assert set(DocKind.__args__) == set(DOC_KINDS)  # type: ignore[attr-defined]
 KIND_GROUPS: dict[str, tuple[str, ...]] = {
     "banks": ("bank_statement",),
     "cards": ("card_statement",),
-    "investments": ("cas", "broker"),
+    "investments": ("cas", "fund_statement", "broker"),
     "tax": ("tax", "payslip"),
 }
 
@@ -496,7 +497,7 @@ def patch_document(request: Request, db: Db, doc_id: int, body: DocumentPatch) -
     elif d.status != "ignored":
         d.status = status_for(d)
     db.commit()
-    if d.kind == "cas":
+    if d.kind in ("cas", "fund_statement"):
         kick_cas_import(request, db)
     return _doc_out(db, d)
 

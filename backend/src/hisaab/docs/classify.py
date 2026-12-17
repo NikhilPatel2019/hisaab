@@ -158,8 +158,20 @@ KINDS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]],
         (),
     ),
     (
-        # Registrars' and depositories' other mail: a fund's account statement after a
-        # purchase or SIP, a holding statement, a notice. Kept, not read as a CAS.
+        # A fund house's statement for one folio, sent after a purchase or SIP: a statement
+        # with a folio number and rows of units. Read for its transactions, not as a CAS.
+        "fund_statement",
+        "fund_statement",
+        (
+            # A PDF's text may come out of order, so each part is looked for on its own.
+            r"\A(?=.*?(?:Account\s+Statement|Statement\s+of\s+Account))"
+            r"(?=.*?Folio\s*(?:Number|No)\.?\s*:?\s*\d)(?=.*?\bNAV\b)(?=.*?\bUnits\b)",
+        ),
+        (),
+        (),
+    ),
+    (
+        # Registrars' and depositories' other mail: a holding statement, a notice. Kept.
         "registrar",
         "other",
         (),
@@ -312,6 +324,7 @@ _KIND_FOR_ACCOUNT = {
     "bank_statement": ("bank",),
     "card_statement": ("credit_card",),
     "cas": ("investment",),
+    "fund_statement": ("investment",),
     "broker": ("investment",),
 }
 

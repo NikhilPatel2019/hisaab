@@ -106,6 +106,7 @@ def wipe_all(s: Session) -> None:
             | AppMeta.name.like("invest.%")
             | AppMeta.name.like("sync.%")
             | AppMeta.name.like("tax.%")
+            | AppMeta.name.like("fundmail.%")
         )
     )
     s.execute(delete(Secret))
