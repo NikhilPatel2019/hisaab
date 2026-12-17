@@ -6,9 +6,9 @@ Bank and card statements, mutual funds, shares, tax and goals in one place, and 
 hisaab is a template, not a service. There is no hisaab cloud, no sign-up and no telemetry.
 You clone it, run it on your laptop or your own server, and point it at a database you control.
 
-> **Status: M5 — bank and card statements.** Accounts, transactions, CSV import, net worth, the
-> statement postbox, CAS holdings and the nightly broker sync work, and now the bank and card statements
-> in your postbox become ledger transactions by themselves, each one checked to the paisa first
+> **Status: M8 — tax estimate and capital gains.** Accounts, transactions, statements into the ledger,
+> CAS holdings, the nightly broker sync, spending and recurring payments work, and now your trades and fund
+> transactions become FIFO lots, capital gains and a tax estimate for the year under both regimes
 > (see [Roadmap](#roadmap)).
 
 ## What you get today
@@ -68,6 +68,16 @@ You clone it, run it on your laptop or your own server, and point it at a databa
   stopped working) shows on Home.
 - Broker keys live in the encrypted store, and hisaab can only call the brokers' read-only endpoints: orders
   are refused before they leave the server.
+
+**Tax and capital gains**
+
+- Zerodha tradebooks (CSV/XLSX), contract notes and Tax P&L files dropped in the postbox, plus the fund
+  transactions from your CAS, become **FIFO lots** and a capital gain for every sale, with charges in the
+  cost and STT kept apart.
+- A **tax estimate** for the year under the old and new regimes, with the cheaper one picked, and what's
+  due at each advance-tax date after the TDS and tax you've already paid.
+- Gains to **harvest** before 31 March, a CSV of the year's sales laid out the way ITR schedule CG asks,
+  and checks that your units match your statements and your SIP debits match your fund purchases.
 
 **Private by design**
 
@@ -215,7 +225,7 @@ hisaab. Dhan and Angel One need your trading PIN as well, so they aren't support
 ## The nightly sync
 
 The server runs it at `HISAAB_SYNC_TIME` (default `02:30`, in `HISAAB_TIMEZONE`): new statements, CAS,
-bank and card statements into the ledger, brokers, prices, values, in that order. A failing step doesn't stop the others. **Settings → Nightly sync** shows the
+bank and card statements into the ledger, brokers, prices, values, recurring payments and tax, in that order. A failing step doesn't stop the others. **Settings → Nightly sync** shows the
 last run and has **Run now**.
 
 Not running the server all the time, or prefer cron? Set `HISAAB_SYNC_ENABLED=false` and run:
@@ -226,6 +236,25 @@ Not running the server all the time, or prefer cron? Set `HISAAB_SYNC_ENABLED=fa
 
 Only one sync runs at a time, even between the server and cron (`hisaab sync` exits with 75 if another
 is running; `--wait-lock 600` waits for it). `make ingest prices` still works too.
+
+## Tax and capital gains
+
+The **Tax** page works out the financial year you pick. Gains come from FIFO lots per account, instrument
+and folio: shares and ETFs from your Zerodha tradebook (download it from Console → Reports → Tradebook and
+drop it in the postbox or a connected folder; contract notes from your mail add the charges and STT), funds
+from the transactions in a detailed CAMS/KFintech CAS. Each sale is taxed under the rules for its date,
+including the change on 23 July 2024, and each instrument's tax class (equity, equity fund, debt fund,
+other) can be changed from its **Lots** on the Investments page.
+
+Salary and other income come from your ledger; add what's missing (Form 16 salary, TDS, advance tax you've
+paid, deductions for the old regime) under **Settings → Tax**, along with your age band and residence. If
+your Zerodha Tax P&L is in the postbox, the page compares it with hisaab's own figures.
+
+The nightly sync has a `tax` step after `recurring` that reads new trade files, rebuilds the lots and runs
+the checks; anything that doesn't add up (units that differ from your statement, a sale with no purchase, a
+SIP debit with no fund purchase) shows under **Needs you**. **Work out again** on the Tax page does the same
+by hand. It is an estimate to plan with, not a filed return. The design is in
+[docs/m8-tax-and-capital-gains.md](docs/m8-tax-and-capital-gains.md).
 
 ## Commands
 
@@ -263,10 +292,10 @@ is running; `--wait-lock 600` waits for it). `make ingest prices` still works to
 | M2 | Statement vault (originals kept untouched), mail and Drive ingestion ✓ |
 | M3 | Holdings from your CAS, daily valuation, XIRR ✓ |
 | M4 | Broker connectors (Zerodha, Groww) and the nightly sync ✓ |
-| **M5** | Bank and card statement parsing, checked to the paisa ← *you are here* |
-| M6 | Categories and merchant rules |
-| M7 | Spending, recurring payments and dues |
-| M8 | Tax estimate and capital gains |
+| M5 | Bank and card statement parsing, checked to the paisa ✓ |
+| M6 | Categories and merchant rules ✓ |
+| M7 | Spending, recurring payments and dues ✓ |
+| **M8** | Tax estimate and capital gains ← *you are here* |
 | M9 | ITR-2 assist |
 | M10 | Goals and card optimiser |
 | M11 | Ask your data (local model by default) |
