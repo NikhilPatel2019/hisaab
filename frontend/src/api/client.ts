@@ -33,6 +33,14 @@ export type RuleIn = S["RuleIn"];
 export type RuleTest = S["TestOut"];
 export type ApplyOut = S["ApplyOut"];
 export type UnsortedGroup = S["UnsortedGroup"];
+export type Spending = S["Spending"];
+export type SpendNode = S["SpendNode"];
+export type Series = S["SeriesOut"];
+export type RecurringList = S["RecurringList"];
+export type Upcoming = S["Upcoming"];
+export type UpcomingItem = S["UpcomingItem"];
+export type Flag = S["Flag"];
+export type CardDue = S["CardDue"];
 
 const csrf: Middleware = {
   onRequest({ request }) {

@@ -182,6 +182,77 @@ class Rule(Base):
     )
 
 
+RECURRING_STATUSES = ("suggested", "active", "dismissed", "ended")
+RECURRING_KINDS = ("investments", "home", "bills", "subscriptions", "family", "income", "other")
+RHYTHMS = ("weekly", "monthly", "days", "quarterly", "halfyearly", "yearly")
+# missed: a payment didn't come by its date (and grace). price_changed: the amount moved.
+# continues: maybe the same thing under a new payee (continues_from_id). resumed: a payment
+# came after the series ended.
+RECURRING_FLAGS = ("missed", "price_changed", "continues", "resumed")
+
+
+class RecurringSeries(Base):
+    """Money that goes out (or comes in) on a schedule: a SIP, rent, a subscription, salary.
+    Hisaab suggests them from your ledger; only the ones you confirm are tracked."""
+
+    __tablename__ = "recurring_series"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10))
+    direction: Mapped[str] = mapped_column(String(3))  # in | out
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
+    )
+    rhythm: Mapped[str] = mapped_column(String(12))
+    # For rhythm "days": every 28, 56 or 84 days (recharge packs).
+    every_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    day_of_month: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The usual amount (positive), and for a varying one the range it moves in.
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    amount_min_paise: Mapped[int] = mapped_column(BigInteger)
+    amount_max_paise: Mapped[int] = mapped_column(BigInteger)
+    varies: Mapped[bool] = mapped_column(Boolean, default=False)
+    first_paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_amount_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    flag: Mapped[str | None] = mapped_column(String(14), nullable=True)
+    # The series this one may carry on (flag "continues"), or did carry on after a join. Kept
+    # with no flag when you said it doesn't, so it isn't asked again.
+    continues_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurring_series.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    keys: Mapped[list[RecurringKey]] = relationship(
+        back_populates="series", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class RecurringKey(Base):
+    """A payee key a series is paid to. More than one after a join (rent, new landlord)."""
+
+    __tablename__ = "recurring_keys"
+    __table_args__ = (
+        UniqueConstraint("series_id", "payee_key"),
+        Index("ix_recurring_keys_payee_key", "payee_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    series_id: Mapped[int] = mapped_column(ForeignKey("recurring_series.id", ondelete="CASCADE"))
+    payee_key: Mapped[str] = mapped_column(String(12))
+
+    series: Mapped[RecurringSeries] = relationship(back_populates="keys")
+
+
 IMPORT_KINDS = ("csv", "statement")
 
 
@@ -214,6 +285,7 @@ class Transaction(Base):
         Index("ix_transactions_account_posted", "account_id", "posted_on"),
         Index("ix_transactions_posted", "posted_on"),
         Index("ix_transactions_payee_key", "payee_key"),
+        Index("ix_transactions_recurring_id", "recurring_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -251,6 +323,10 @@ class Transaction(Base):
     # Lowercase letters of the clean payee, first 12: groups truncated variants of one payee.
     payee_key: Mapped[str | None] = mapped_column(String(12), nullable=True)
     upi_remark: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # The recurring payment (SIP, rent, subscription…) this row is one payment of.
+    recurring_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurring_series.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

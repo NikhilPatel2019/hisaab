@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 from hisaab.api import require_user
 from hisaab.db import get_session
 from hisaab.docs.api import optional_box, vault_of
+from hisaab.ledger import recurring
 from hisaab.ledger.api import AccountKind
+from hisaab.ledger.api import today as today_of
 from hisaab.models import STATEMENT_STATUSES, Account, Document, StatementImport, Transaction
 from hisaab.statements import importer
 from hisaab.statements.check import check
@@ -406,24 +408,20 @@ class Dues(BaseModel):
     minimum_due_paise: int | None
     due_date: date | None
     credit_limit_paise: int | None
+    paid_paise: int | None = Field(
+        default=None, description="Payments and credits on the card since the statement date."
+    )
+    status: Literal["paid", "part_paid", "unpaid", "nothing_due"] | None = None
+    overdue: bool = False
 
 
 @router.get("/accounts/{account_id}/dues")
-def account_dues(db: Db, account_id: int) -> Dues:
-    """A card's latest bill: total due, minimum due and the due date."""
-    if db.get(Account, account_id) is None:
+def account_dues(db: Db, account_id: int, request: Request) -> Dues:
+    """A card's latest bill: total due, minimum due, the due date, and whether it's paid."""
+    account = db.get(Account, account_id)
+    if account is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No account with id {account_id}.")
-    si = db.scalar(
-        select(StatementImport)
-        .where(
-            StatementImport.account_id == account_id,
-            StatementImport.kind == "card",
-            StatementImport.total_due_paise.is_not(None),
-            StatementImport.status.not_in(("failed", "scan", "mismatch")),
-        )
-        .order_by(StatementImport.period_end.desc(), StatementImport.id.desc())
-        .limit(1)
-    )
+    si = recurring.latest_bill(db, account_id)
     if si is None:
         return Dues(
             account_id=account_id,
@@ -434,6 +432,7 @@ def account_dues(db: Db, account_id: int) -> Dues:
             due_date=None,
             credit_limit_paise=None,
         )
+    paid = recurring.card_due(db, account, today_of(request))
     return Dues(
         account_id=account_id,
         statement_id=si.id,
@@ -442,6 +441,9 @@ def account_dues(db: Db, account_id: int) -> Dues:
         minimum_due_paise=si.minimum_due_paise,
         due_date=si.due_date,
         credit_limit_paise=si.credit_limit_paise,
+        paid_paise=paid.paid_paise if paid else None,
+        status=paid.status if paid else None,
+        overdue=paid.overdue if paid else False,
     )
 
 

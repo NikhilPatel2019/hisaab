@@ -27,6 +27,7 @@ from hisaab.docs.connectors import Runner
 from hisaab.docs.vault import Vault
 from hisaab.invest.api import router as invest_router
 from hisaab.ledger.api import router as ledger_router
+from hisaab.ledger.recurring_api import router as recurring_router
 from hisaab.ledger.rules_api import router as rules_router
 from hisaab.secretstore import SecretBox
 from hisaab.security import LoginLimiter
@@ -206,6 +207,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(private)
     app.include_router(ledger_router)
     app.include_router(rules_router)
+    app.include_router(recurring_router)
     app.include_router(docs_router)
     app.include_router(invest_router)
     app.include_router(statements_router)

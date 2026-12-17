@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from hisaab import __version__
@@ -19,6 +19,8 @@ from hisaab.models import (
     BalanceSnapshot,
     Category,
     ImportBatch,
+    RecurringKey,
+    RecurringSeries,
     Rule,
     StatementImport,
     Transaction,
@@ -26,7 +28,8 @@ from hisaab.models import (
 
 FORMAT = "hisaab-backup"
 # 2: category groups, rules, and why each row has its category (M6).
-VERSION = 2
+# 3: recurring payments you confirmed, ended or dismissed, and which rows are theirs (M7).
+VERSION = 3
 
 _ACCOUNT_FIELDS = [
     "id",
@@ -59,6 +62,7 @@ _TXN_FIELDS = [
     "transfer_peer_id",
     "payee_key",
     "upi_remark",
+    "recurring_id",
 ]
 _RULE_FIELDS = [
     "id",
@@ -88,6 +92,29 @@ _IMPORT_FIELDS = [
     "mapping",
 ]
 _SNAP_FIELDS = ["id", "account_id", "as_of", "balance_paise", "source", "note"]
+_SERIES_FIELDS = [
+    "id",
+    "name",
+    "kind",
+    "status",
+    "direction",
+    "category_id",
+    "account_id",
+    "rhythm",
+    "every_days",
+    "day_of_month",
+    "amount_paise",
+    "amount_min_paise",
+    "amount_max_paise",
+    "varies",
+    "first_paid_on",
+    "next_due_on",
+    "last_paid_on",
+    "last_amount_paise",
+    "flag",
+    "continues_from_id",
+]
+_SERIES_DATES = ("first_paid_on", "next_due_on", "last_paid_on")
 
 
 class BackupError(Exception):
@@ -139,6 +166,15 @@ def export_all(session: Session) -> dict[str, Any]:
             _row(s, _SNAP_FIELDS)
             for s in session.scalars(select(BalanceSnapshot).order_by(BalanceSnapshot.id))
         ],
+        # Suggestions are found again from the ledger; only your answers are kept.
+        "recurring": [
+            {**_row(s, _SERIES_FIELDS), "payee_keys": sorted(k.payee_key for k in s.keys)}
+            for s in session.scalars(
+                select(RecurringSeries)
+                .where(RecurringSeries.status != "suggested")
+                .order_by(RecurringSeries.id)
+            )
+        ],
     }
 
 
@@ -149,6 +185,10 @@ def ledger_is_empty(session: Session) -> bool:
 def wipe_ledger(session: Session) -> None:
     # Statement results describe what's in the ledger, so they go with it (and are read again).
     session.execute(delete(StatementImport))
+    session.execute(update(Transaction).values(recurring_id=None))
+    session.execute(update(RecurringSeries).values(continues_from_id=None))
+    session.execute(delete(RecurringKey))
+    session.execute(delete(RecurringSeries))
     for model in (Transaction, BalanceSnapshot, ImportBatch, Account):
         session.execute(delete(model))
     session.flush()
@@ -226,6 +266,24 @@ def restore_all(session: Session, data: dict[str, Any], replace: bool = False) -
         for rule in session.scalars(select(Rule).where(Rule.source == "builtin")):
             rule.enabled = rule.builtin_key not in off
 
+    series_map: dict[int, int] = {}
+    links: list[tuple[RecurringSeries, int]] = []
+    for r in data.get("recurring", []):
+        fields = {k: v for k, v in r.items() if k not in ("id", "payee_keys", "continues_from_id")}
+        fields["category_id"] = cat_map.get(r["category_id"]) if r.get("category_id") else None
+        fields["account_id"] = acct_map.get(r["account_id"]) if r.get("account_id") else None
+        for f in _SERIES_DATES:
+            fields[f] = date.fromisoformat(r[f]) if r.get(f) else None
+        series = RecurringSeries(**fields)
+        series.keys = [RecurringKey(payee_key=k) for k in r.get("payee_keys", [])]
+        session.add(series)
+        session.flush()
+        series_map[r["id"]] = series.id
+        if r.get("continues_from_id"):
+            links.append((series, r["continues_from_id"]))
+    for series, old in links:
+        series.continues_from_id = series_map.get(old)
+
     txns = []
     peers: list[tuple[Transaction, int]] = []
     old_ids: dict[int, Transaction] = {}
@@ -236,6 +294,9 @@ def restore_all(session: Session, data: dict[str, Any], replace: bool = False) -
         fields["category_id"] = cat_map.get(t["category_id"]) if t.get("category_id") else None
         fields["import_id"] = import_map.get(t["import_id"]) if t.get("import_id") else None
         fields["rule_id"] = rule_map.get(t["rule_id"]) if t.get("rule_id") else None
+        fields["recurring_id"] = (
+            series_map.get(t["recurring_id"]) if t.get("recurring_id") else None
+        )
         if fields.get("category_source") == "rule" and fields["rule_id"] is None:
             fields["category_source"] = None  # a built-in rule: sorted again by the rules
             fields["category_id"] = None

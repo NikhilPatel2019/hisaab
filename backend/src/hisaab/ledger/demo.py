@@ -11,10 +11,10 @@ import random
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from hisaab.ledger.balances import add_months
+from hisaab.ledger.dates import add_months
 from hisaab.ledger.payee import payee_key
 from hisaab.models import (
     E6,
@@ -25,6 +25,8 @@ from hisaab.models import (
     Instrument,
     InvestmentTxn,
     Price,
+    RecurringKey,
+    RecurringSeries,
     Transaction,
 )
 
@@ -48,6 +50,24 @@ def _rupees(r: float) -> int:
 def remove_demo(session: Session) -> int:
     ids = list(session.scalars(select(Account.id).where(Account.is_demo.is_(True))))
     if ids:
+        # Recurring series found in the demo household go with it.
+        series = select(Transaction.recurring_id).where(
+            Transaction.account_id.in_(ids), Transaction.recurring_id.is_not(None)
+        )
+        doomed = [i for i in session.scalars(series.distinct()) if i is not None]
+        if doomed:
+            session.execute(
+                update(Transaction)
+                .where(Transaction.recurring_id.in_(doomed))
+                .values(recurring_id=None)
+            )
+            session.execute(
+                update(RecurringSeries)
+                .where(RecurringSeries.continues_from_id.in_(doomed))
+                .values(continues_from_id=None)
+            )
+            session.execute(delete(RecurringKey).where(RecurringKey.series_id.in_(doomed)))
+            session.execute(delete(RecurringSeries).where(RecurringSeries.id.in_(doomed)))
         session.execute(delete(Transaction).where(Transaction.account_id.in_(ids)))
         session.execute(delete(BalanceSnapshot).where(BalanceSnapshot.account_id.in_(ids)))
         session.execute(delete(Account).where(Account.id.in_(ids)))

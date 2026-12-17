@@ -70,6 +70,8 @@ for (const theme of ["dark", "light"]) {
     ["invest", "/invest", "Your mix"],
     ["account-holdings", `/accounts/${funds.id}`, "How it’s valued"],
     ["transactions", "/transactions", "transactions ·"],
+    ["spending", "/spending", "Biggest payments"],
+    ["recurring", "/recurring", "a month on a schedule"],
     ["sort", "/transactions?uncategorised=1", "transactions ·"],
     ["import", "/import", "Drop a CSV here"],
     ["postbox", "/postbox", "How statements get here"],

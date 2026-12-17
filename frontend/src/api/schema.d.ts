@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * Account Dues
-         * @description A card's latest bill: total due, minimum due and the due date.
+         * @description A card's latest bill: total due, minimum due, the due date, and whether it's paid.
          */
         get: operations["account_dues_api_accounts__account_id__dues_get"];
         put?: never;
@@ -217,6 +217,26 @@ export interface paths {
         put?: never;
         /** Run Broker */
         post: operations["run_broker_api_brokers__broker_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cards/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Card Dues
+         * @description Every card's latest bill and whether it's paid.
+         */
+        get: operations["get_card_dues_api_cards_dues_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -742,6 +762,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recurring
+         * @description Every series (or those with one status), and what goes out on a schedule each month.
+         */
+        get: operations["list_recurring_api_recurring_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/detect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detect Recurring
+         * @description Look for recurring payments. Confirmed series pick up new payments first; then the
+         *     suggestions are found again (dismissed ones stay dismissed). `dry_run` writes nothing.
+         */
+        post: operations["detect_recurring_api_recurring_detect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Recurring
+         * @description Forget a series completely; its payments stay in the ledger, unlinked.
+         */
+        delete: operations["delete_recurring_api_recurring__series_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Recurring */
+        patch: operations["update_recurring_api_recurring__series_id__patch"];
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Recurring */
+        post: operations["confirm_recurring_api_recurring__series_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss Recurring */
+        post: operations["dismiss_recurring_api_recurring__series_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End Recurring */
+        post: operations["end_recurring_api_recurring__series_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Recurring
+         * @description 'Yes, it's the same thing under a new payee': one series, with the whole history.
+         */
+        post: operations["join_recurring_api_recurring__series_id__join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Series Payments */
+        get: operations["series_payments_api_recurring__series_id__payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{series_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen Recurring */
+        post: operations["reopen_recurring_api_recurring__series_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rules": {
         parameters: {
             query?: never;
@@ -896,6 +1083,28 @@ export interface paths {
         post?: never;
         /** Delete Snapshot */
         delete: operations["delete_snapshot_api_snapshots__snapshot_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Spending
+         * @description Spending (or income) for a period by group → category → payee, each with money back,
+         *     "vs usual" (median of the 6 months before) and 12 months of history. Defaults to this
+         *     month so far.
+         */
+        get: operations["get_spending_api_spending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1266,6 +1475,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Upcoming
+         * @description Recurring payments due in the next `days` (and any late), and card bills, with totals.
+         */
+        get: operations["get_upcoming_api_upcoming_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1390,6 +1619,26 @@ export interface components {
              */
             on: string;
         };
+        /** BigPayment */
+        BigPayment: {
+            /** Account */
+            account: string;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Category */
+            category: string | null;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Payee */
+            payee: string | null;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+        };
         /** Body_upload_documents_api_documents_post */
         Body_upload_documents_api_documents_post: {
             /**
@@ -1499,6 +1748,42 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /** CardDue */
+        CardDue: {
+            /** Account */
+            account: string;
+            /** Account Id */
+            account_id: number;
+            /** Credit Limit Paise */
+            credit_limit_paise: number | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Minimum Due Paise */
+            minimum_due_paise: number | null;
+            /** Overdue */
+            overdue: boolean;
+            /**
+             * Paid Paise
+             * @description Payments and credits on the card since the statement.
+             */
+            paid_paise: number;
+            /** Period End */
+            period_end: string | null;
+            /**
+             * Seen Until
+             * @description The ledger's latest row on this card or a bank account: a payment after this can't be seen yet.
+             */
+            seen_until: string | null;
+            /** Statement Id */
+            statement_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "paid" | "part_paid" | "unpaid" | "nothing_due";
+            /** Total Due Paise */
+            total_due_paise: number;
+        };
         /** CategoryIn */
         CategoryIn: {
             /** Group Name */
@@ -1573,6 +1858,30 @@ export interface components {
              * @description The ledger row it is; leave out to add it as a new row.
              */
             txn_id?: number | null;
+        };
+        /** ConfirmIn */
+        ConfirmIn: {
+            /**
+             * Category Id
+             * @description File the series under this category.
+             */
+            category_id?: number | null;
+            /** Kind */
+            kind?: ("investments" | "home" | "bills" | "subscriptions" | "family" | "income" | "other") | null;
+            /**
+             * Move Rows
+             * @description Also move its payments (not ones you sorted yourself), and future ones, to that category: a rule on payee and amount.
+             * @default false
+             */
+            move_rows: boolean;
+            /** Name */
+            name?: string | null;
+        };
+        /** ConfirmOut */
+        ConfirmOut: {
+            /** Moved */
+            moved: number;
+            series: components["schemas"]["SeriesOut"];
         };
         /** ConnectorIn */
         ConnectorIn: {
@@ -1650,6 +1959,11 @@ export interface components {
             cashflow: components["schemas"]["MonthFlow"][];
             /** Change This Month Paise */
             change_this_month_paise: number;
+            /**
+             * Flags
+             * @default []
+             */
+            flags: components["schemas"]["Flag"][];
             /** Groups */
             groups: components["schemas"]["GroupTotal"][];
             /** Has Data */
@@ -1672,6 +1986,7 @@ export interface components {
             top_categories: components["schemas"]["CategorySpend"][];
             /** Uncategorised */
             uncategorised: number;
+            upcoming?: components["schemas"]["Upcoming"] | null;
         };
         /** DayPace */
         DayPace: {
@@ -1702,6 +2017,31 @@ export interface components {
             snapshots: number;
             /** Transactions */
             transactions: number;
+        };
+        /** DetectOut */
+        DetectOut: {
+            /** By Kind */
+            by_kind: {
+                [key: string]: number;
+            };
+            /** By Rhythm */
+            by_rhythm: {
+                [key: string]: number;
+            };
+            /** Continues */
+            continues: number;
+            /** Matched */
+            matched: number;
+            /** Running */
+            running: number;
+            /** Skipped Dismissed */
+            skipped_dismissed: number;
+            /** Stopped */
+            stopped: number;
+            /** Suggestions */
+            suggestions: number;
+            /** Text */
+            text: string;
         };
         /** DocRuleCreated */
         DocRuleCreated: {
@@ -1952,10 +2292,22 @@ export interface components {
             due_date: string | null;
             /** Minimum Due Paise */
             minimum_due_paise: number | null;
+            /**
+             * Overdue
+             * @default false
+             */
+            overdue: boolean;
+            /**
+             * Paid Paise
+             * @description Payments and credits on the card since the statement date.
+             */
+            paid_paise?: number | null;
             /** Period End */
             period_end: string | null;
             /** Statement Id */
             statement_id: number | null;
+            /** Status */
+            status?: ("paid" | "part_paid" | "unpaid" | "nothing_due") | null;
             /** Total Due Paise */
             total_due_paise: number | null;
         };
@@ -1972,6 +2324,22 @@ export interface components {
             name?: string | null;
             /** Pan */
             pan?: string | null;
+        };
+        /** Flag */
+        Flag: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Href */
+            href: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "missed" | "price_changed" | "continues" | "resumed" | "stopped" | "card_overdue";
+            /** Series Id */
+            series_id?: number | null;
+            /** Text */
+            text: string;
         };
         /** FoundAccount */
         FoundAccount: {
@@ -2183,6 +2551,40 @@ export interface components {
             /** Uncategorised */
             uncategorised: number;
         };
+        /** JoinIn */
+        JoinIn: {
+            /**
+             * Chain
+             * @description Also take any earlier series it was itself continuing.
+             * @default true
+             */
+            chain: boolean;
+            /**
+             * Other Id
+             * @description The series that becomes part of this one.
+             */
+            other_id: number;
+        };
+        /** JoinOut */
+        JoinOut: {
+            /** Joined */
+            joined: number;
+            series: components["schemas"]["SeriesOut"];
+        };
+        /** KindTotal */
+        KindTotal: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "investments" | "home" | "bills" | "subscriptions" | "family" | "income" | "other";
+            /** Label */
+            label: string;
+            /** Monthly Paise */
+            monthly_paise: number;
+            /** Series */
+            series: number;
+        };
         /** KiteLogin */
         KiteLogin: {
             /** Login Url */
@@ -2350,6 +2752,35 @@ export interface components {
              */
             unlocked_now: number;
         };
+        /** Payment */
+        Payment: {
+            /** Account */
+            account: string;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Payee */
+            payee: string | null;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+        };
+        /** Payments */
+        Payments: {
+            /**
+             * Expected
+             * @description The next few dates it's expected on.
+             */
+            expected: string[];
+            /** Payments */
+            payments: components["schemas"]["Payment"][];
+            series: components["schemas"]["SeriesOut"];
+        };
         /** Point */
         Point: {
             /** Net Worth Paise */
@@ -2486,6 +2917,19 @@ export interface components {
              * Format: date
              */
             posted_on: string;
+        };
+        /** RecurringList */
+        RecurringList: {
+            /** By Kind */
+            by_kind: components["schemas"]["KindTotal"][];
+            /** Detected At */
+            detected_at: string | null;
+            /** Monthly In Paise */
+            monthly_in_paise: number;
+            /** Monthly Out Paise */
+            monthly_out_paise: number;
+            /** Series */
+            series: components["schemas"]["SeriesOut"][];
         };
         /** ReorderIn */
         ReorderIn: {
@@ -2646,6 +3090,114 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** SeriesOut */
+        SeriesOut: {
+            /** Account */
+            account: string | null;
+            /** Account Id */
+            account_id: number | null;
+            /** Amount Max Paise */
+            amount_max_paise: number;
+            /** Amount Min Paise */
+            amount_min_paise: number;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Category */
+            category: string | null;
+            /** Category Id */
+            category_id: number | null;
+            /** Continues From */
+            continues_from: string | null;
+            /** Continues From Id */
+            continues_from_id: number | null;
+            /** Day Of Month */
+            day_of_month: number | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /** Every Days */
+            every_days: number | null;
+            /** First Paid On */
+            first_paid_on: string | null;
+            /** Flag */
+            flag: ("missed" | "price_changed" | "continues" | "resumed") | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "investments" | "home" | "bills" | "subscriptions" | "family" | "income" | "other";
+            /** Last Amount Paise */
+            last_amount_paise: number | null;
+            /** Last Paid On */
+            last_paid_on: string | null;
+            /**
+             * Monthly Paise
+             * @description The amount scaled to a month: yearly ÷ 12 and so on.
+             */
+            monthly_paise: number;
+            /** Name */
+            name: string;
+            /** Next Due On */
+            next_due_on: string | null;
+            /** Payee Keys */
+            payee_keys: string[];
+            /** Payments */
+            payments: number;
+            /**
+             * Rhythm
+             * @enum {string}
+             */
+            rhythm: "weekly" | "monthly" | "days" | "quarterly" | "halfyearly" | "yearly";
+            /** Rhythm Label */
+            rhythm_label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "on_track" | "missed" | "stopped";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "suggested" | "active" | "dismissed" | "ended";
+            /** Varies */
+            varies: boolean;
+        };
+        /** SeriesPatch */
+        SeriesPatch: {
+            /** Amount Max Paise */
+            amount_max_paise?: number | null;
+            /** Amount Min Paise */
+            amount_min_paise?: number | null;
+            /** Amount Paise */
+            amount_paise?: number | null;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Clear Flag
+             * @description Seen it: drops the flag. For 'continues' it means they are not the same and it isn't asked again.
+             * @default false
+             */
+            clear_flag: boolean;
+            /** Day Of Month */
+            day_of_month?: number | null;
+            /** Every Days */
+            every_days?: number | null;
+            /** Kind */
+            kind?: ("investments" | "home" | "bills" | "subscriptions" | "family" | "income" | "other") | null;
+            /** Name */
+            name?: string | null;
+            /** Next Due On */
+            next_due_on?: string | null;
+            /** Rhythm */
+            rhythm?: ("weekly" | "monthly" | "days" | "quarterly" | "halfyearly" | "yearly") | null;
+            /** Varies */
+            varies?: boolean | null;
+        };
         /** SessionState */
         SessionState: {
             /** Authenticated */
@@ -2718,6 +3270,87 @@ export interface components {
             rule_id: number;
             /** Sorted */
             sorted: number;
+        };
+        /** SpendNode */
+        SpendNode: {
+            /**
+             * Back Paise
+             * @description Money back (refunds, paid back) in the period.
+             */
+            back_paise: number;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Children
+             * @default []
+             */
+            children: components["schemas"]["SpendNode"][];
+            /** Count */
+            count: number;
+            /** Group */
+            group?: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "group" | "category" | "payee";
+            /** Payee Key */
+            payee_key?: string | null;
+            /**
+             * Series
+             * @description Spending per month for the 12 months of `months`.
+             */
+            series: number[];
+            /**
+             * Spent Paise
+             * @description Net of money back, never below zero.
+             */
+            spent_paise: number;
+            /**
+             * Usual Paise
+             * @description Median of the 6 months before, for a period as long.
+             */
+            usual_paise: number;
+        };
+        /** Spending */
+        Spending: {
+            /** Back Paise */
+            back_paise: number;
+            /** Biggest */
+            biggest: components["schemas"]["BigPayment"][];
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "out" | "in";
+            /** Invested Paise */
+            invested_paise: number;
+            /** Invested Series */
+            invested_series: number[];
+            /** Months */
+            months: string[];
+            /** Nodes */
+            nodes: components["schemas"]["SpendNode"][];
+            /** Total Paise */
+            total_paise: number;
+            /** Total Series */
+            total_series: number[];
+            /** Usual Paise */
+            usual_paise: number;
         };
         /** StaleAccount */
         StaleAccount: {
@@ -3080,6 +3713,10 @@ export interface components {
              * Format: date
              */
             posted_on: string;
+            /** Recurring */
+            recurring?: string | null;
+            /** Recurring Id */
+            recurring_id?: number | null;
             /** Reference */
             reference: string | null;
             /** Rule Id */
@@ -3226,6 +3863,59 @@ export interface components {
             rows_total: number;
             /** Rows Unsorted */
             rows_unsorted: number;
+        };
+        /** Upcoming */
+        Upcoming: {
+            /** Days */
+            days: number;
+            /** In Paise */
+            in_paise: number;
+            /** Items */
+            items: components["schemas"]["UpcomingItem"][];
+            /** Out Paise */
+            out_paise: number;
+        };
+        /** UpcomingItem */
+        UpcomingItem: {
+            /** Account Id */
+            account_id?: number | null;
+            /**
+             * Amount Paise
+             * @description What to expect (positive); for a card, what's left.
+             */
+            amount_paise: number;
+            card?: components["schemas"]["CardDue"] | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Series Id */
+            series_id?: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "series" | "card";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "due" | "missed" | "paid" | "part_paid" | "unpaid" | "nothing_due";
+            /**
+             * Varies
+             * @default false
+             */
+            varies: boolean;
         };
         /** UploadResult */
         UploadResult: {
@@ -3778,6 +4468,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_dues_api_cards_dues_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDue"][];
                 };
             };
         };
@@ -4848,6 +5558,326 @@ export interface operations {
             };
         };
     };
+    list_recurring_api_recurring_get: {
+        parameters: {
+            query?: {
+                status?: ("suggested" | "active" | "dismissed" | "ended") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detect_recurring_api_recurring_detect_post: {
+        parameters: {
+            query?: {
+                dry_run?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_recurring_api_recurring__series_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_recurring_api_recurring__series_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_recurring_api_recurring__series_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_recurring_api_recurring__series_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_recurring_api_recurring__series_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_recurring_api_recurring__series_id__join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    series_payments_api_recurring__series_id__payments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_recurring_api_recurring__series_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_rules_api_rules_get: {
         parameters: {
             query?: never;
@@ -5161,6 +6191,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_spending_api_spending_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                account_id?: number | null;
+                direction?: "out" | "in";
+                include_investments?: boolean;
+                group_by?: "group" | "category" | "payee";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spending"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -5631,6 +6697,12 @@ export interface operations {
                 q?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
+                group?: string | null;
+                payee_key?: string | null;
+                direction?: ("in" | "out") | null;
+                /** @description Only rows that count as spending (M6/M7's meaning). */
+                spending?: boolean;
+                recurring_id?: number | null;
                 limit?: number;
                 offset?: number;
             };
@@ -5874,6 +6946,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TxnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_upcoming_api_upcoming_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upcoming"];
                 };
             };
             /** @description Validation Error */

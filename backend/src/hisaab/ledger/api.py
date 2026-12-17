@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from hisaab.api import require_user
@@ -27,6 +27,7 @@ from hisaab.models import (
     BalanceSnapshot,
     Category,
     ImportBatch,
+    RecurringSeries,
     Rule,
     Transaction,
 )
@@ -352,6 +353,9 @@ class TxnOut(BaseModel):
     transfer_peer_id: int | None = None
     peer_account: str | None = None
     payee_key: str | None = None
+    # The recurring payment (confirmed, or ended) this row is a payment of.
+    recurring_id: int | None = None
+    recurring: str | None = None
     # Only in the answer to a category change: rows from the same payee "also the others"
     # would sort, and (after make_rule) how many it did.
     others_same_payee: int | None = None
@@ -409,6 +413,20 @@ class _Why:
             if rule_ids
             else {}
         )
+        series_ids = {t.recurring_id for t in txns if t.recurring_id is not None}
+        self.series: dict[int, str] = (
+            {
+                i: name
+                for i, name in db.execute(
+                    select(RecurringSeries.id, RecurringSeries.name).where(
+                        RecurringSeries.id.in_(series_ids),
+                        RecurringSeries.status.in_(("active", "ended")),
+                    )
+                )
+            }
+            if series_ids
+            else {}
+        )
         peer_ids = {t.transfer_peer_id for t in txns if t.transfer_peer_id not in (None, t.id)}
         self.peers: dict[int, str] = (
             {
@@ -443,6 +461,7 @@ def _txn_out(
     t: Transaction, account: str, cat: str | None, kind: str | None, why: _Why | None = None
 ) -> TxnOut:
     reason, peer, peer_account = why.of(t) if why is not None else (None, None, None)
+    series = why.series.get(t.recurring_id) if why is not None and t.recurring_id else None
     return TxnOut(
         id=t.id,
         account_id=t.account_id,
@@ -464,6 +483,8 @@ def _txn_out(
         transfer_peer_id=peer,
         peer_account=peer_account,
         payee_key=t.payee_key or None,
+        recurring_id=t.recurring_id if series is not None else None,
+        recurring=series,
     )
 
 
@@ -476,10 +497,43 @@ def list_transactions(
     q: Annotated[str | None, Query(max_length=100)] = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    group: Annotated[str | None, Query(max_length=40)] = None,
+    payee_key: Annotated[str | None, Query(max_length=12)] = None,
+    direction: Literal["in", "out"] | None = None,
+    spending: Annotated[
+        bool, Query(description="Only rows that count as spending (M6/M7's meaning).")
+    ] = False,
+    recurring_id: int | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> TxnPage:
-    filters = []
+    filters: list[Any] = []
+    if group is not None:
+        filters.append(
+            Transaction.category_id.in_(
+                select(Category.id).where(
+                    Category.kind == "expense",
+                    or_(Category.group_name == group, Category.group_name.is_(None))
+                    if group == "Other"
+                    else Category.group_name == group,
+                )
+            )
+        )
+    if payee_key is not None:
+        filters.append(Transaction.payee_key == payee_key)
+    if direction == "out":
+        filters.append(Transaction.amount_paise < 0)
+    elif direction == "in":
+        filters.append(Transaction.amount_paise > 0)
+    if spending:
+        filters.append(
+            or_(
+                Transaction.category_id.in_(select(Category.id).where(Category.kind == "expense")),
+                and_(Transaction.category_id.is_(None), Transaction.amount_paise < 0),
+            )
+        )
+    if recurring_id is not None:
+        filters.append(Transaction.recurring_id == recurring_id)
     if account_id is not None:
         filters.append(Transaction.account_id == account_id)
     if category_id is not None:
