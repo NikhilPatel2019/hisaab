@@ -252,18 +252,23 @@ def ingest(
         session.commit()
         return Result("duplicate", doc.id, doc.status)
 
+    mime = "application/pdf"
     try:
         info = inspect(item.data)
     except NotAPdf as exc:
-        _sight(session, item, None, "rejected")
-        session.commit()
-        return Result("rejected", message=str(exc))
+        sheet = sheet_info(item.data, item.filename)
+        if sheet is None:
+            _sight(session, item, None, "rejected")
+            session.commit()
+            return Result("rejected", message=str(exc))
+        mime, info = sheet
 
     vault.put(item.data)
     doc = Document(
         sha256=sha,
         size_bytes=len(item.data),
         filename=_clip(item.filename, 255) or "document.pdf",
+        mime=mime,
         source=item.source,
         sender=_clip(item.sender, 255),
         subject=_clip(item.subject, 500),
@@ -302,6 +307,21 @@ def ingest(
     return Result("new", doc.id, doc.status)
 
 
+def sheet_info(data: bytes, filename: str | None) -> tuple[str, PdfInfo] | None:
+    """A broker's spreadsheet (a tradebook or a Tax P&L, CSV or XLSX) is the one kind of file
+    the Postbox keeps besides PDFs. Returns its type and first rows as text, or None."""
+    from hisaab.tax.readers import SHEET_MIMES, is_xlsx, looks_like, sheet_text
+
+    name = (filename or "").lower()
+    xlsx = is_xlsx(data)
+    if not (xlsx or name.endswith(".csv")):
+        return None
+    text = sheet_text(data)
+    if not text or looks_like(f"{name} {text}") is None:
+        return None
+    return SHEET_MIMES["xlsx" if xlsx else "csv"], PdfInfo(encrypted=False, pages=None, text=text)
+
+
 def readable_text(
     session: Session, vault: Vault, box: SecretBox | None, doc: Document
 ) -> str | None:
@@ -311,6 +331,10 @@ def readable_text(
     except VaultError as exc:
         log.warning("%s", exc)
         return None
+    if doc.mime != "application/pdf":
+        from hisaab.tax.readers import sheet_text
+
+        return sheet_text(data)
     if not doc.encrypted:
         return inspect(data).text
     if doc.unlocked_with:

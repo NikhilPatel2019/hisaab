@@ -23,13 +23,16 @@ from hisaab.models import (
     RecurringSeries,
     Rule,
     StatementImport,
+    TaxEntry,
+    TaxSettings,
     Transaction,
 )
 
 FORMAT = "hisaab-backup"
 # 2: category groups, rules, and why each row has its category (M6).
 # 3: recurring payments you confirmed, ended or dismissed, and which rows are theirs (M7).
-VERSION = 3
+# 4: figures you gave for tax (Form 16 salary, TDS, payments, deductions) and tax settings (M8).
+VERSION = 4
 
 _ACCOUNT_FIELDS = [
     "id",
@@ -115,6 +118,7 @@ _SERIES_FIELDS = [
     "continues_from_id",
 ]
 _SERIES_DATES = ("first_paid_on", "next_due_on", "last_paid_on")
+_TAX_ENTRY_FIELDS = ["tax_year", "kind", "amount_paise", "paid_on", "note", "source"]
 
 
 class BackupError(Exception):
@@ -175,6 +179,14 @@ def export_all(session: Session) -> dict[str, Any]:
                 .order_by(RecurringSeries.id)
             )
         ],
+        "tax_entries": [
+            _row(e, _TAX_ENTRY_FIELDS)
+            for e in session.scalars(select(TaxEntry).order_by(TaxEntry.id))
+        ],
+        "tax_settings": [
+            _row(t, ["regime", "age_band", "resident"])
+            for t in session.scalars(select(TaxSettings))
+        ],
     }
 
 
@@ -185,6 +197,8 @@ def ledger_is_empty(session: Session) -> bool:
 def wipe_ledger(session: Session) -> None:
     # Statement results describe what's in the ledger, so they go with it (and are read again).
     session.execute(delete(StatementImport))
+    session.execute(delete(TaxEntry))
+    session.execute(delete(TaxSettings))
     session.execute(update(Transaction).values(recurring_id=None))
     session.execute(update(RecurringSeries).values(continues_from_id=None))
     session.execute(delete(RecurringKey))
@@ -320,6 +334,14 @@ def restore_all(session: Session, data: dict[str, Any], replace: bool = False) -
         fields["account_id"] = acct_map[s["account_id"]]
         fields["as_of"] = date.fromisoformat(s["as_of"])
         session.add(BalanceSnapshot(**fields))
+    for e in data.get("tax_entries", []):
+        fields = {k: e.get(k) for k in _TAX_ENTRY_FIELDS}
+        fields["paid_on"] = date.fromisoformat(e["paid_on"]) if e.get("paid_on") else None
+        session.add(TaxEntry(**fields))
+    for t in data.get("tax_settings", [])[:1]:
+        session.add(
+            TaxSettings(id=1, regime=t["regime"], age_band=t["age_band"], resident=t["resident"])
+        )
     session.commit()
     return {
         "accounts": len(acct_map),

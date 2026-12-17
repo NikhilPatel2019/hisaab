@@ -1,5 +1,5 @@
-"""One sync run: postbox → CAS → statements → categories → recurring → brokers → prices →
-revalue.
+"""One sync run: postbox → CAS → statements → categories → recurring → tax → brokers →
+prices → revalue.
 
 Every step is recorded. A step that fails doesn't stop the others: a mailbox being down is no
 reason not to refresh prices. Only one run happens at a time, anywhere (see `lease`).
@@ -45,6 +45,7 @@ STEPS = (
     "statements",
     "categories",
     "recurring",
+    "tax",
     "brokers",
     "prices",
     "revalue",
@@ -55,6 +56,7 @@ STEP_LABELS = {
     "statements": "Reading bank and card statements",
     "categories": "Sorting transactions",
     "recurring": "Checking recurring payments",
+    "tax": "Reading trades and working out gains",
     "brokers": "Asking your brokers",
     "prices": "Fetching prices",
     "revalue": "Revaluing holdings",
@@ -170,6 +172,20 @@ def _recurring(ctx: SyncContext) -> StepResult:
     with ctx.factory() as s:
         text = recurring.nightly(s, ctx.today())
     return StepResult("recurring", "ok", text)
+
+
+def _tax(ctx: SyncContext) -> StepResult:
+    """New tradebooks and contract notes become trades; lots and gains are rebuilt; units and
+    SIPs are checked."""
+    from hisaab.tax import jobs as tax_jobs
+
+    with ctx.factory() as s:
+        r = tax_jobs.refresh(s, ctx.vault, ctx.box)
+    if r.needs_you:
+        return StepResult("tax", "needs_you", r.text())
+    if r.trades.failed:
+        return StepResult("tax", "warn", r.text())
+    return StepResult("tax", "ok", r.text())
 
 
 def _brokers(ctx: SyncContext, ids: list[int] | None) -> StepResult:
@@ -318,6 +334,8 @@ def run(
                     r = _categories(ctx)
                 elif step == "recurring":
                     r = _recurring(ctx)
+                elif step == "tax":
+                    r = _tax(ctx)
                 elif step == "brokers":
                     r = _brokers(ctx, broker_ids)
                 elif step == "prices":
