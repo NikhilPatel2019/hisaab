@@ -726,3 +726,36 @@ def test_tax_entries_and_settings_survive_a_backup(db: Session) -> None:
     assert e is not None and e.amount_paise == 12_345_00 and e.paid_on == date(2026, 7, 1)
     st = db.get(TaxSettings, 1)
     assert st is not None and st.regime == "old" and st.age_band == "60to80"
+
+
+def test_xlsx_with_a_wrong_stored_size_is_read_in_full() -> None:
+    """Zerodha's XLSX files say every sheet is A1; the rows past it must still be read."""
+    import re
+    import zipfile
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Client ID", "AB1234"])
+    for _ in range(12):
+        ws.append([])
+    ws.append(["Symbol", "ISIN", "Trade Date", "Trade Type", "Quantity", "Price"])
+    ws.append(["SAMPLECO", "INE000A01011", "2025-04-21", "buy", 10, 100])
+    buf = io.BytesIO()
+    wb.save(buf)
+    src, out = zipfile.ZipFile(buf), io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename.startswith("xl/worksheets/"):
+                data = re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1"', data)
+            z.writestr(item, data)
+    data = out.getvalue()
+    assert b'<dimension ref="A1"' in zipfile.ZipFile(io.BytesIO(data)).read(
+        "xl/worksheets/sheet1.xml"
+    )
+
+    text = readers.sheet_text(data)
+    assert "SAMPLECO" in text
+    assert readers.looks_like(f"tradebook.xlsx {text}") == "tradebook"

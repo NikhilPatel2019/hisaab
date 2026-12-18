@@ -113,6 +113,9 @@ def _rows_from_xlsx(data: bytes) -> list[list[list[object]]]:
     out = []
     try:
         for ws in wb.worksheets:
+            # Some brokers' files (Zerodha's among them) record a size of A1 for every sheet;
+            # read-only mode trusts that and stops after one row unless it's told to look.
+            ws.reset_dimensions()
             out.append([list(r) for r in ws.iter_rows(values_only=True)])
     finally:
         wb.close()
